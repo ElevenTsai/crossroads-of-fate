@@ -1,0 +1,24 @@
+{
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "developmentClient": false
+    },
+    "apk": {
+      "extends": "preview",
+      "android": {
+        "buildType": "apk",
+        "autoIncrement": "versionCode"
+      }
+    },
+    "production": {
+      "distribution": "store",
+      "ios": {
+        "autoIncrement": true
+      }
+    }
+  },
+  "cli": {
+    "appVersionSource": "remote"
+  }
+}

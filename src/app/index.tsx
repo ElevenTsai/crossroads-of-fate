@@ -1,0 +1,512 @@
+import { SoundSettings, useSound } from '../Audio';
+import { useEffect, useEffectEvent, useState } from 'react';
+import {
+  AccessibilityInfo,
+  AppState,
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import * as Crypto from 'expo-crypto';
+import * as Haptics from 'expo-haptics';
+import { draw, pool, Round, Shop } from '../engine';
+import { day, empty, Picked, useGame } from '../state';
+import { Street, ink, coral, cream } from '../Street';
+
+function Button({
+  label,
+  action,
+  primary = false,
+  lines = 1,
+}: {
+  label: string;
+  action: () => void;
+  primary?: boolean;
+  lines?: number;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={action}
+      style={({ pressed }) => [s.tap, primary && s.primary, pressed && { opacity: 0.75 }]}
+    >
+      <Text numberOfLines={lines} style={primary ? s.primaryText : s.link}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+const modes = ['听天由命', '换换口味', '避开最近 2 次', '避开最近 3 次'];
+const dateText = (at: number) => new Date(at).toLocaleDateString('zh-CN');
+const buzz = () => {
+  if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
+};
+export default function Home() {
+  const { play } = useSound();
+  const chime = useEffectEvent(() => play('reveal'));
+  const { data, list, change, save, journal, update } = useGame();
+  const { round, history, pending } = journal;
+  const [panel, show] = useState('');
+  const [visible, reveal] = useState(false);
+  const [moving, animate] = useState<Shop>();
+  const [warning, warn] = useState<Round>();
+  const [reduce, setReduce] = useState(false);
+  const [, refresh] = useState(0);
+  const { width, height } = useWindowDimensions();
+  const compact = height < 710;
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduce);
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
+    const resume = AppState.addEventListener('change', () => refresh(Date.now()));
+    const timer = setInterval(() => refresh(Date.now()), 60000);
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+      resume.remove();
+    };
+  }, []);
+  useEffect(() => {
+    if (!moving) return;
+    const timer = setTimeout(() => {
+      animate(undefined);
+      reveal(true);
+      chime();
+      buzz();
+    }, 1400);
+    return () => clearTimeout(timer);
+  }, [moving]);
+  const options = pool(list, history, round);
+  const blocked = round.blocked;
+  const skipped = list.shops.filter(
+    (o) =>
+      o.enabled && (round.skipped.includes(o.id) || (o.road !== null && blocked.includes(o.road))),
+  ).length;
+  const restricted = !!(blocked.length || round.skipped.length);
+  const bag = options.filter((o) => o.road === null).length;
+  const previous = history.find((h) => h.shop.id === pending?.shop.id);
+  const manage = () => router.push('/lists');
+  function toggle(i: number) {
+    play('tap');
+    buzz();
+    update({
+      pending: pending?.shop.road === i ? undefined : pending,
+      round: {
+        ...round,
+        blocked: blocked.includes(i) ? blocked.filter((n) => n !== i) : [...blocked, i],
+      },
+    });
+  }
+  function pick(next: Round, accepted = false) {
+    const choices = pool(list, history, next);
+    if (!choices.length) {
+      show('没有可选的店啦');
+      return;
+    }
+    if (!accepted && list.avoid && choices.length === 1 && choices[0].id === history[0]?.shop.id) {
+      warn(next);
+      show('只剩上次那家啦');
+      return;
+    }
+    const shop = draw(choices, () => Crypto.getRandomValues(new Uint32Array(1))[0])!;
+    const result: Picked = {
+      shop,
+      at: Date.now(),
+      count: choices.length,
+      roadName: shop.road === null ? '' : list.roads[shop.road],
+    };
+    update({ round: next, pending: result });
+    show('');
+    buzz();
+    if (data.fast || reduce) {
+      play('reveal');
+      reveal(true);
+    } else {
+      reveal(false);
+      play('tap');
+      animate(shop);
+    }
+  }
+  function confirm(shop: Shop) {
+    if (!pending) return;
+    play('tap');
+    const at = pending.at;
+    update({
+      history: [{ shop, at }, ...history].sort((a, b) => b.at - a.at).slice(0, 100),
+      pending: undefined,
+      round: day(at) === day() ? empty() : round,
+    });
+    reveal(false);
+    show('');
+    buzz();
+  }
+  function skip() {
+    if (!pending) return;
+    const next = { ...round, skipped: [...round.skipped, pending.shop.id] };
+    if (!pool(list, history, next).length) {
+      update({ round: next, pending: undefined });
+      reveal(false);
+      show('没有可选的店啦');
+      return;
+    }
+    pick(next);
+  }
+  const title = (
+    <Text adjustsFontSizeToFit numberOfLines={1} style={[s.title, width < 360 && { fontSize: 25 }]}>
+      命运的十字路口
+    </Text>
+  );
+  const result = visible && pending;
+  const reset = () => {
+    update({ round: empty(), pending: undefined });
+    show('');
+    reveal(false);
+  };
+  return (
+    <SafeAreaView style={s.page}>
+      <View style={s.frame}>
+        {result ? (
+          <View style={s.fill}>
+            <View style={s.bar}>
+              <Button label="‹ 路口" action={() => reveal(false)} />
+              <Text style={s.smallTitle}>小岔选好啦！</Text>
+              <Button label="详情" action={() => show('这次怎么选的')} />
+            </View>
+            <Image
+              style={{ width: '100%', height: Math.min(width, 520) * 1.09, flexShrink: 1 }}
+              resizeMode="cover"
+              source={require('../../assets/arrival.png')}
+            />
+            <View
+              style={[s.result, !compact && { flexGrow: 1, justifyContent: 'center', gap: 12 }]}
+            >
+              <Text numberOfLines={1} style={s.red}>
+                {pending.roadName ? '—  往' + pending.roadName + '走  —' : '—  今天就选它  —'}
+              </Text>
+              <Text
+                adjustsFontSizeToFit
+                numberOfLines={2}
+                style={[s.big, compact && { fontSize: 32 }]}
+              >
+                {pending.shop.name}
+              </Text>
+              <Text style={s.note}>
+                {previous ? '上次选它是 ' + dateText(previous.at) : '小岔第一次带你来这里'}
+              </Text>
+              <Button primary label="好，出发！" action={() => confirm(pending.shop)} />
+              <View style={s.bar}>
+                <Button
+                  label={list.avoid ? '换一家' : '再抽一次'}
+                  action={() => (list.avoid ? skip() : pick(round))}
+                />
+                <Button
+                  label={list.avoid ? '改选其他' : '本轮跳过'}
+                  action={() => (list.avoid ? show('实际选了哪家') : skip())}
+                />
+              </View>
+            </View>
+          </View>
+        ) : (
+          <>
+            <View style={s.head}>
+              <View style={s.bar}>
+                <Button label="足迹" action={() => show('最近足迹')} />
+                {title}
+                <Button label="设置" action={() => show('抽取设置')} />
+              </View>
+              <Pressable accessibilityRole="button" style={s.pill} onPress={() => show('切换清单')}>
+                <Text numberOfLines={1} style={s.pillText}>
+                  {list.name} ▾
+                </Text>
+              </Pressable>
+            </View>
+            <Street
+              list={list}
+              options={options}
+              blocked={blocked}
+              toggle={toggle}
+              target={moving}
+            />
+            <View style={s.footer}>
+              {/* Keep the status row at button height in every state so the street stays put. */}
+              {!moving && pending ? (
+                <View style={s.bar}>
+                  <View style={s.fill}>
+                    <Button label={'待确认 · ' + pending.shop.name} action={() => reveal(true)} />
+                  </View>
+                  <Button label="忽略" action={() => update({ pending: undefined })} />
+                </View>
+              ) : restricted ? (
+                <Button
+                  label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
+                  action={() => update({ round: empty() })}
+                />
+              ) : (
+                <View style={s.tap}>
+                  <Text style={s.hint}>点路牌，跳过这条路</Text>
+                </View>
+              )}
+              <Pressable accessibilityRole="button" onPress={() => show('抽取设置')} style={s.mode}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={s.note}>
+                  {modes[list.avoid]} · {options.length} 家可选
+                  {bag ? ' · 挎包 ' + bag : ''} ›
+                </Text>
+              </Pressable>
+              <Button
+                primary
+                label={
+                  moving
+                    ? '跳过动画'
+                    : !list.shops.some((x) => x.enabled)
+                      ? '去整理清单'
+                      : pending
+                        ? '继续上次选择'
+                        : '✦  交给小岔！'
+                }
+                action={() => {
+                  if (moving) {
+                    animate(undefined);
+                    play('reveal');
+                    reveal(true);
+                  } else if (pending) reveal(true);
+                  else if (!list.shops.some((x) => x.enabled)) manage();
+                  else pick(round);
+                }}
+              />
+              <View style={s.nav}>
+                <Button label="✦  候选" action={() => show('本轮候选')} />
+                <Button label="▤  清单" action={manage} />
+              </View>
+            </View>
+            {moving && (
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                accessibilityLabel="跳过动画"
+                onPress={() => {
+                  animate(undefined);
+                  play('reveal');
+                  reveal(true);
+                }}
+              />
+            )}
+          </>
+        )}
+      </View>
+      <Modal visible={!!panel} transparent animationType="fade" onRequestClose={() => show('')}>
+        <View style={s.shade}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => show('')} />
+          <View style={s.sheet}>
+            <View style={s.bar}>
+              <Text style={s.smallTitle}>{panel}</Text>
+              <Button label="关闭" action={() => show('')} />
+            </View>
+            <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
+              {panel === '抽取设置' && (
+                <>
+                  <Text style={s.note}>
+                    听天由命允许重复。换换口味避开上次确认的店，候选不足时从最早的记录开始放回。
+                  </Text>
+                  {modes.map((m, i) => (
+                    <Button
+                      key={m}
+                      label={(list.avoid === i ? '✓  ' : '') + m}
+                      action={() => {
+                        change(
+                          data.lists.map((l) => (l === list ? { ...list, avoid: i } : l)),
+                          list.id,
+                        );
+                        show('');
+                      }}
+                    />
+                  ))}
+                  <Button
+                    label={'极速模式 · ' + (data.fast ? '已开启' : '已关闭')}
+                    action={() => save({ ...data, fast: !data.fast })}
+                  />
+                  <SoundSettings />
+                  <Button label="重新开始本轮" action={reset} />
+                </>
+              )}
+              {panel === '切换清单' && (
+                <>
+                  {data.lists.map((l) => (
+                    <Button
+                      key={l.id}
+                      lines={2}
+                      label={(l === list ? '✓  ' : '') + l.name}
+                      action={() => {
+                        change(data.lists, l.id);
+                        show('');
+                      }}
+                    />
+                  ))}
+                  <Button
+                    label="管理清单"
+                    action={() => {
+                      show('');
+                      manage();
+                    }}
+                  />
+                </>
+              )}
+              {panel === '最近足迹' && (
+                <>
+                  {pending && (
+                    <Button
+                      label={'补记 · ' + pending.shop.name}
+                      action={() => show('实际选了哪家')}
+                    />
+                  )}
+                  {!history.length && (
+                    <Text style={s.note}>点「好，出发！」后，足迹会留在这里。</Text>
+                  )}
+                  {history.slice(0, 10).map((h) => (
+                    <Text style={s.row} key={h.at}>
+                      {dateText(h.at)}　{h.shop.name}
+                    </Text>
+                  ))}
+                  {!!history.length && (
+                    <Button
+                      label="撤销最近一次确认"
+                      action={() => {
+                        update({ history: history.slice(1) });
+                        show('');
+                      }}
+                    />
+                  )}
+                </>
+              )}
+              {panel === '实际选了哪家' &&
+                list.shops.map((shop) => (
+                  <Button key={shop.id} lines={2} label={shop.name} action={() => confirm(shop)} />
+                ))}
+              {panel === '这次怎么选的' && pending && (
+                <Text style={s.row}>
+                  从 {pending.count} 家候选店中等概率选出，每家概率为 1/{pending.count}
+                  。先选店，再点亮对应的路。只有确认后才会计入足迹。
+                </Text>
+              )}
+              {panel === '只剩上次那家啦' && warning && (
+                <>
+                  <Text style={s.note}>要再去一次{history[0]?.shop.name}吗？</Text>
+                  <Button label="接受重复" action={() => pick(warning, true)} />
+                  <Button label="重新开始本轮" action={reset} />
+                </>
+              )}
+              {panel === '没有可选的店啦' && (
+                <>
+                  <Text style={s.note}>可以恢复这轮跳过的店，或去清单添加新店。</Text>
+                  <Button label="恢复本轮候选" action={reset} />
+                  <Button
+                    label="编辑清单"
+                    action={() => {
+                      show('');
+                      manage();
+                    }}
+                  />
+                </>
+              )}
+              {panel === '本轮候选' && (
+                <>
+                  <Text style={s.note}>点店名可以本轮跳过它。挎包里的店还没有指定路牌。</Text>
+                  {options.map((o) => (
+                    <Button
+                      key={o.id}
+                      lines={2}
+                      label={
+                        (o.road === null ? '挎包' : list.roads[o.road]) + ' · ' + o.name + '  ×'
+                      }
+                      action={() => {
+                        update({
+                          round: { ...round, skipped: [...round.skipped, o.id] },
+                          pending: pending?.shop.id === o.id ? undefined : pending,
+                        });
+                        show('');
+                      }}
+                    />
+                  ))}
+                  <Button label="重新开始本轮" action={reset} />
+                </>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#f2e8d4', alignItems: 'center' },
+  frame: { width: '100%', maxWidth: 520, backgroundColor: cream, flex: 1 },
+  fill: { flex: 1 },
+  head: { alignItems: 'center', paddingTop: 5, paddingBottom: 9 },
+  bar: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+  },
+  title: { fontFamily: 'Play', fontSize: 30, color: ink, flexShrink: 1, textAlign: 'center' },
+  smallTitle: { fontFamily: 'Play', fontSize: 25, color: ink, flexShrink: 1 },
+  pill: {
+    borderRadius: 30,
+    borderWidth: 1.6,
+    borderColor: ink,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    maxWidth: '85%',
+    marginTop: 3,
+  },
+  pillText: { color: ink, fontFamily: 'Play', fontSize: 19 },
+  tap: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 8 },
+  primary: {
+    backgroundColor: '#f35439',
+    borderRadius: 42,
+    borderBottomWidth: 5,
+    borderColor: '#b83622',
+    height: 59,
+    marginHorizontal: 14,
+    marginVertical: 4,
+  },
+  primaryText: { fontSize: 26, fontFamily: 'Play', color: '#fff9ea' },
+  link: { fontSize: 19, fontWeight: '700', color: '#954429', textAlign: 'center' },
+  result: { paddingHorizontal: 20, paddingVertical: 12, gap: 7 },
+  red: { fontFamily: 'Play', fontSize: 21, textAlign: 'center', color: coral },
+  big: { fontSize: 42, color: ink, textAlign: 'center', fontFamily: 'Play' },
+  footer: { paddingHorizontal: 12 },
+  hint: { color: '#946043', fontSize: 17, textAlign: 'center' },
+  mode: { minHeight: 44, justifyContent: 'center' },
+  note: { textAlign: 'center', color: '#73432c', fontSize: 18, lineHeight: 26 },
+  nav: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    borderTopWidth: 1,
+    borderColor: '#edd7bb',
+    marginTop: 6,
+  },
+  shade: {
+    backgroundColor: '#36180d66',
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 18,
+  },
+  sheet: {
+    width: '100%',
+    maxWidth: 430,
+    maxHeight: '80%',
+    backgroundColor: cream,
+    padding: 16,
+    borderRadius: 26,
+  },
+  row: { color: ink, fontSize: 18, lineHeight: 28, padding: 8 },
+});
