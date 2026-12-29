@@ -492,8 +492,8 @@ export default function Home() {
           <>
             <View style={s.fill}>
               <View style={[s.head, { paddingTop: insets.top + 3 }]}>
-                {/* Extend past the deepest street cutout (93 of 880 units). */}
-                <Sky weather={sceneWeather} night={night} overlap={Math.ceil(height * 0.11)} />
+                {/* Cover the full path fade (up to 136 of 880 units). */}
+                <Sky weather={sceneWeather} night={night} overlap={Math.ceil(height * 0.16)} />
                 <View style={s.bar}>
                   <Pressable
                     accessibilityRole="button"

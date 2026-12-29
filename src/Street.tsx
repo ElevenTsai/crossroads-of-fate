@@ -8,7 +8,17 @@ import {
   View,
   Platform,
 } from 'react-native';
-import Svg, { ClipPath, Defs, Image as Painting, Path } from 'react-native-svg';
+import Svg, {
+  ClipPath,
+  Defs,
+  G,
+  Image as Painting,
+  LinearGradient,
+  Mask,
+  Path,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { useEffect, useState } from 'react';
 import { AtmosphereLayer, Moonlight, type Atmosphere } from './Atmosphere';
 import skyline from '../assets/art/skyline.json';
@@ -28,30 +38,74 @@ const maps = [
   require('../assets/art/map.png'),
   require('../assets/art/map5.png'),
 ];
-// Each painting has a skyline sampled every 10 units in an 800 × 880 view box.
+// Each painting has a skyline sampled every 2 units in an 800 × 880 view box.
 function outline(samples: number[]) {
   let d = 'M0 ' + samples[0];
   samples.forEach((y, i) => {
     const next = samples[i + 1] ?? y;
-    d += ` Q${10 * i + 5} ${y} ${10 * i + 10} ${(y + next) / 2}`;
+    d += ` Q${2 * i + 1} ${y} ${2 * i + 2} ${(y + next) / 2}`;
   });
   return d + ' V880 H0 Z';
 }
 
 const silhouettes = skyline.map(outline);
 
+// The four-way street recedes farther into the painting. Map 2 has no forward path.
+const paths = [
+  null,
+  { left: 352, right: 448, top: 0, end: 68 },
+  null,
+  { left: 338, right: 462, top: 0, end: 68 },
+  { left: 324, right: 460, top: 82, end: 136 },
+  { left: 350, right: 450, top: 0, end: 68 },
+];
+
 function Scenery({ count, atmosphere }: { count: number; atmosphere: Atmosphere }) {
   const map = maps[count] ? count : 2;
+  const path = paths[map];
+  const edge = silhouettes[map - 1];
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%" viewBox="0 0 800 880" preserveAspectRatio="none">
         <Defs>
-          <ClipPath id="skyline">
-            <Path d={silhouettes[map - 1]} />
-          </ClipPath>
+          {path && (
+            <LinearGradient
+              id="distance"
+              gradientUnits="userSpaceOnUse"
+              x1={0}
+              x2={0}
+              y1={path.top}
+              y2={path.end}
+            >
+              <Stop offset="0" stopColor="white" stopOpacity={0} />
+              <Stop offset="1" stopColor="white" />
+            </LinearGradient>
+          )}
+          {path && (
+            <ClipPath id="sides">
+              <Path d={`M0 0 H${path.left} V880 H0 Z M800 0 H${path.right} V880 H800 Z`} />
+            </ClipPath>
+          )}
+          <Mask id="streetFade" maskUnits="userSpaceOnUse" x={0} y={0} width={800} height={880}>
+            {path && (
+              <Rect
+                x={path.left}
+                width={path.right - path.left}
+                height={880}
+                fill="url(#distance)"
+              />
+            )}
+            {/* Feather only the first few pixels along the actual tree and roof contours. */}
+            <G clipPath={path ? 'url(#sides)' : undefined} fill="white">
+              <Path d={edge} opacity={0.48} />
+              <Path d={edge} transform="translate(0 2)" opacity={0.52} />
+              <Path d={edge} transform="translate(0 5)" opacity={0.6} />
+              <Path d={edge} transform="translate(0 9)" />
+            </G>
+          </Mask>
         </Defs>
         <Painting
-          clipPath="url(#skyline)"
+          mask="url(#streetFade)"
           href={maps[map]}
           width={800}
           height={880}
