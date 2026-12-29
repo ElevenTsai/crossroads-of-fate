@@ -5,6 +5,7 @@ export type Shop = {
   road: number | null;
   enabled: boolean;
   tags?: ShopTag[];
+  ignoredTags?: ShopTag[];
 };
 
 export type List = {
@@ -12,8 +13,8 @@ export type List = {
   name: string;
   roads: string[];
   shops: Shop[];
-  /** 0 allows repeats. Otherwise avoid the last 1–3 confirmed choices. */
-  avoid: number;
+  /** 0 allows repeats, 1–3 avoid recent confirmations, yesterday uses the local calendar. */
+  avoid: number | 'yesterday';
 };
 
 export type RecordItem = { shop: Shop; at: number };
@@ -61,7 +62,7 @@ export const preferences = [
   'near',
   'fast',
 ] as const;
-export const filters = ['noNoodles', 'inside', 'yesterday'] as const;
+export const filters = ['noNoodles', 'inside'] as const;
 const tastes = {
   light: /轻食|沙拉|清汤|蒸菜|green\b/i,
   warm: /面馆|牛肉面|拉面|小面|汤面|麻辣烫|砂锅|火锅|馄饨|米线|热汤/,
@@ -73,47 +74,69 @@ const tastes = {
   fast: /快餐|速取|即取/,
 };
 export type ShopTag = (typeof preferences)[number] | 'inside' | 'noodles';
-export function matches(shop: Shop, wish: (typeof preferences)[number]) {
-  return !!shop.tags?.includes(wish) || tastes[wish].test(shop.name);
+export const shopTags = [...preferences, 'inside', 'noodles'] as const;
+
+export function matches(shop: Shop, tag: ShopTag, roadName = '') {
+  if (shop.ignoredTags?.includes(tag)) return false;
+  if (shop.tags?.includes(tag)) return true;
+  if (tag === 'inside')
+    return /^(园区|园内)$|园区(里|内|[一二三四五六七八九十0-9]+楼)/.test(roadName);
+  if (tag === 'noodles')
+    return /面馆|面条|面食|牛肉面|拉面|拌面|汤面|小面|炒面|刀削面|意面|云吞面|面屋|面庄|面$/.test(
+      shop.name,
+    );
+  return tastes[tag].test(shop.name);
+}
+
+export function toggleTag(shop: Shop, tag: ShopTag, roadName: string) {
+  const active = matches(shop, tag, roadName);
+  const tags = (shop.tags ?? []).filter((t) => t !== tag);
+  const ignoredTags = (shop.ignoredTags ?? []).filter((t) => t !== tag);
+  if (active) ignoredTags.push(tag);
+  else tags.push(tag);
+  return { ...shop, tags, ignoredTags };
+}
+
+// An explicit user removal always wins, even across later AI suggestions.
+export function suggestTags(shop: Shop, suggestions: readonly string[]) {
+  const added = shopTags.filter(
+    (t) =>
+      t !== 'inside' &&
+      t !== 'near' &&
+      t !== 'cheap' &&
+      t !== 'fast' &&
+      suggestions.includes(t) &&
+      !shop.ignoredTags?.includes(t) &&
+      !shop.tags?.includes(t),
+  );
+  return added.length ? { ...shop, tags: [...(shop.tags ?? []), ...added] } : shop;
 }
 
 export function weight(shop: Shop, wishes: readonly Wish[] = []) {
   return 1 + preferences.filter((w) => wishes.includes(w) && matches(shop, w)).length;
 }
 
-export function excludedBy(
-  list: List,
-  history: readonly RecordItem[],
-  wishes: readonly Wish[],
-  now = Date.now(),
-) {
-  if (!wishes.length) return () => undefined;
+export function excludedBy(list: List, wishes: readonly Wish[]) {
+  return (shop: Shop) =>
+    wishes.find((w) =>
+      w === 'noNoodles'
+        ? matches(shop, 'noodles')
+        : w === 'inside' &&
+          !matches(shop, 'inside', shop.road === null ? '' : list.roads[shop.road]),
+    );
+}
+
+function yesterdayIds(history: readonly RecordItem[], now: number) {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
   const end = start.getTime();
   start.setDate(start.getDate() - 1);
-  const yesterday = new Set(
+  return new Set(
     history.filter((h) => h.at >= start.getTime() && h.at < end).map((h) => h.shop.id),
   );
-  return (shop: Shop) =>
-    wishes.find((w) => {
-      if (w === 'noNoodles')
-        return (
-          /面馆|面条|面食|牛肉面|拉面|拌面|汤面|小面|炒面|刀削面|意面|云吞面|面屋|面庄|面$/.test(
-            shop.name,
-          ) || shop.tags?.includes('noodles')
-        );
-      if (w === 'inside')
-        return !(
-          shop.tags?.includes('inside') ||
-          (shop.road !== null &&
-            /^(园区|园内)$|园区(里|内|[一二三四五六七八九十0-9]+楼)/.test(list.roads[shop.road]))
-        );
-      return w === 'yesterday' && yesterday.has(shop.id);
-    });
 }
 
-/** Only history avoidance can relax. Manual exclusions and strict wishes never relax. */
+/** Only avoidance of the last N confirmations can relax. Manual exclusions and strict wishes never relax. */
 export function pool(
   list: List,
   history: readonly RecordItem[],
@@ -121,7 +144,7 @@ export function pool(
   road?: number,
   now = Date.now(),
 ): Shop[] {
-  const excluded = excludedBy(list, history, round.wishes ?? [], now);
+  const excluded = excludedBy(list, round.wishes ?? []);
   const eligible = list.shops.filter(
     (shop) =>
       shop.enabled &&
@@ -130,6 +153,10 @@ export function pool(
       !excluded(shop),
   );
 
+  if (list.avoid === 'yesterday') {
+    const yesterday = yesterdayIds(history, now);
+    return eligible.filter((shop) => !yesterday.has(shop.id));
+  }
   const recent = history.slice(0, list.avoid).map((record) => record.shop.id);
   while (recent.length > 0) {
     const options = eligible.filter((shop) => !recent.includes(shop.id));

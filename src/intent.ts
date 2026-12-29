@@ -11,7 +11,6 @@ const clues: [Wish, RegExp][] = [
   ['fast', /快一?点|赶时间|开会|有会|快餐/],
   ['noNoodles', /(不|别|避开|不要|除去).{0,5}面(?!包)/],
   ['inside', /不.{0,3}出园区|园区内|园区里|只在园区/],
-  ['yesterday', /避开昨天|昨天.*(不|别|跳过)|不.*昨天/],
 ];
 export function interpret(text: string) {
   const clauses = text.split(/[，、。！,；\s]+|也|但/);

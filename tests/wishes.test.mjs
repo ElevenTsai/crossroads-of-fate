@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pool, setSkipped, tickets, weight } from '../src/engine.ts';
+import {
+  pool,
+  setSkipped,
+  tickets,
+  weight,
+  matches,
+  toggleTag,
+  suggestTags,
+} from '../src/engine.ts';
 import { interpret } from '../src/intent.ts';
 import { createFortune } from '../server/fortune.cjs';
 
@@ -34,9 +42,19 @@ test('定向抽取仅在该方向放宽历史，跳过和严格心愿不可放�
 test('避开昨天按本地自然日处理，与换口味设置独立', () => {
   const now = new Date(2026, 0, 1, 9).getTime();
   const history = [a, b, c].map((shop, i) => ({ shop, at: new Date(2026, 0, 1 - i, 0).getTime() }));
+  assert.deepEqual(pool({ ...list, avoid: 'yesterday' }, history, round, undefined, now), [
+    a,
+    c,
+    d,
+  ]);
   assert.deepEqual(
     pool({ ...list, avoid: 0 }, history, { ...round, wishes: ['yesterday'] }, undefined, now),
-    [a, c, d],
+    [a, b, c, d],
+  );
+  assert.deepEqual(pool({ ...list, avoid: 1 }, history, round, undefined, now), [b, c, d]);
+  assert.deepEqual(
+    pool({ ...list, avoid: 'yesterday' }, history, { ...round, skipped: ['a'] }, 0, now),
+    [],
   );
 });
 test('偏好每项加一张签，无价格、距离依据不加签', () => {
@@ -73,4 +91,63 @@ test('AI 心愿只接收短句，返回白名单标签，共享模型请求限�
   assert.equal(await fortune('noon-first'), undefined);
   assert.equal(calls, 1);
   assert.deepEqual(metrics, [{ mode: 'wish', ms: 0, ok: true }]);
+});
+
+test('用户取消店名和路牌推断后，重新生成也不会覆盖手动选择', () => {
+  const edited = toggleTag(toggleTag(a, 'noodles', '园区里'), 'inside', '园区里');
+  const generated = suggestTags(edited, [
+    'noodles',
+    'meat',
+    'meat',
+    'cheap',
+    'inside',
+    'near',
+    'fast',
+    'unknown',
+  ]);
+  assert.deepEqual(generated.tags, ['meat']);
+  assert.equal(matches(generated, 'inside', '园区里'), false);
+  assert.equal(matches(generated, 'noodles'), false);
+  assert.equal(matches(toggleTag(generated, 'noodles', ''), 'noodles'), true);
+  assert.deepEqual(suggestTags(b, ['warm']).tags, ['cheap', 'near', 'warm']);
+  assert.deepEqual(b.tags, ['cheap', 'near']);
+  assert.equal(weight(toggleTag(a, 'warm', ''), ['warm']), 1);
+});
+test('批量标注只传店名、校验标签和行数，不记录店名，和抽签共享限额', async () => {
+  let calls = 0;
+  const metrics = [];
+  const names = ['小岔面馆', '小岔饭铺'];
+  const model = createFortune({
+    key: 'test',
+    now: () => 0,
+    report: (m) => metrics.push(m),
+    request: async (_, opts) => {
+      calls++;
+      const messages = JSON.parse(opts.body).messages;
+      assert.deepEqual(JSON.parse(messages[1].content), names);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content:
+                '[["noodles","warm","warm","fast","cheap","constructor","near","inside",1],[]]',
+            },
+          },
+        ],
+      });
+    },
+  });
+  for (const bad of [[], [' '], null, ['x'.repeat(81)], ['a\nb'], Array(11).fill('a'), [{}]])
+    assert.equal(await model.tagShops(bad), undefined);
+  assert.deepEqual(await model.tagShops(names), [['noodles', 'warm'], []]);
+  assert.deepEqual(metrics, [{ mode: 'tags', ms: 0, ok: true }]);
+  assert.equal(await model('noon-first'), undefined);
+  assert.equal(calls, 1);
+  for (const content of ['bad', '[["warm"]]', '["warm","noodles"]']) {
+    const broken = createFortune({
+      key: 'test',
+      request: async () => Response.json({ choices: [{ message: { content } }] }),
+    });
+    assert.equal(await broken.tagShops(names), undefined);
+  }
 });

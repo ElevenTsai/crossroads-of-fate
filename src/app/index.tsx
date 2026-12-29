@@ -240,11 +240,12 @@ function AISwitch({ offline }: { offline: boolean }) {
   );
 }
 const modes = [
-  { name: '听天由命', hint: '每家机会相同，可以连着抽中。' },
-  { name: '换换口味', hint: '尽量跳过上次确认的店。' },
-  { name: '避开最近 2 次', hint: '尽量避开最近 2 次确认的店。' },
-  { name: '避开最近 3 次', hint: '尽量避开最近 3 次确认的店。' },
-];
+  { id: 0, name: '听天由命', hint: '不避开历史，可以连着抽中。' },
+  { id: 1, name: '换换口味', hint: '尽量跳过上次确认的店。' },
+  { id: 2, name: '避开最近 2 次', hint: '尽量避开最近 2 次确认的店。' },
+  { id: 3, name: '避开最近 3 次', hint: '尽量避开最近 3 次确认的店。' },
+  { id: 'yesterday', name: '避开昨天', hint: '只排除昨天确认的店，今天可以重复。' },
+] as const;
 const dateText = (at: number) => new Date(at).toLocaleDateString('zh-CN');
 const buzz = () => {
   if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
@@ -254,6 +255,7 @@ export default function Home() {
   const chime = useEffectEvent(() => play('reveal'));
   const { data, list, change, save, journal, update } = useGame();
   const { round, history, pending } = journal;
+  const mode = modes.find((m) => m.id === list.avoid) ?? modes[0];
   const [panel, show] = useState('');
   const [visible, reveal] = useState(false);
   const [moving, animate] = useState<Shop>();
@@ -319,7 +321,7 @@ export default function Home() {
   const rows = list.shops.filter(
     (shop) => shop.enabled && (detailRoad === undefined || shop.road === detailRoad),
   );
-  const excluded = excludedBy(list, history, wishes);
+  const excluded = excludedBy(list, wishes);
   const scope = pending?.roadOnly ? (pending.shop.road ?? undefined) : undefined;
   const bag = options.filter((o) => o.road === null).length;
   const followUp = pending ? nextMeal(pending.shop.name, history[0]?.shop.name) : '';
@@ -362,7 +364,13 @@ export default function Home() {
       show('没有可选的店啦');
       return;
     }
-    if (!accepted && list.avoid && choices.length === 1 && choices[0].id === history[0]?.shop.id) {
+    if (
+      !accepted &&
+      list.avoid !== 'yesterday' &&
+      list.avoid &&
+      choices.length === 1 &&
+      choices[0].id === history[0]?.shop.id
+    ) {
       play('tap');
       warn({ round: next, road });
       show('只剩上次那家啦');
@@ -655,7 +663,7 @@ export default function Home() {
                             ]
                               .filter(Boolean)
                               .join(' · ')
-                          : modes[list.avoid].name}
+                          : mode.name}
                         {' · ' + options.length + ' 家可选'}
                         {bag && !restricted ? ' · 挎包 ' + bag : ''} ›
                       </Text>
@@ -833,21 +841,25 @@ export default function Home() {
                 {panel === '抽取设置' && (
                   <>
                     <View style={s.choices}>
-                      {modes.map(({ name }, i) => (
+                      {modes.map(({ name, id }) => (
                         <Pressable
                           key={name}
                           accessibilityRole="radio"
-                          aria-checked={list.avoid === i}
-                          style={[s.choice, list.avoid === i && s.chosen]}
+                          aria-checked={mode.id === id}
+                          style={[
+                            s.choice,
+                            id === 'yesterday' && { alignSelf: 'center', marginHorizontal: '26%' },
+                            mode.id === id && s.chosen,
+                          ]}
                           onPress={() => {
                             play('tap');
                             change(
-                              data.lists.map((l) => (l === list ? { ...list, avoid: i } : l)),
+                              data.lists.map((l) => (l === list ? { ...list, avoid: id } : l)),
                               list.id,
                             );
                           }}
                         >
-                          {list.avoid === i && <Art name="selected" />}
+                          {mode.id === id && <Art name="selected" />}
                           <Text
                             numberOfLines={1}
                             adjustsFontSizeToFit
@@ -864,7 +876,7 @@ export default function Home() {
                       adjustsFontSizeToFit
                       style={s.modeHint}
                     >
-                      {modes[list.avoid].hint}
+                      {mode.hint}
                     </Text>
                     {(['fast', 'offline'] as const).map((key) => {
                       if (key === 'offline' && !available && !weatherEndpoint) return null;
@@ -1001,7 +1013,14 @@ export default function Home() {
                 )}
                 {panel === '没有可选的店啦' && (
                   <>
-                    <Text style={s.note}>可以调整心愿、恢复跳过的店，或去清单添加新店。</Text>
+                    <Text style={s.note}>
+                      {list.avoid === 'yesterday'
+                        ? '昨天吃过的店已排除，可以换个抽取模式。'
+                        : '可以调整心愿、恢复跳过的店，或去清单添加新店。'}
+                    </Text>
+                    {list.avoid === 'yesterday' && (
+                      <Button label="更换抽取模式" action={() => show('抽取设置')} />
+                    )}
                     <Button label="查看本轮详情" action={() => show('本轮详情')} />
                     <Button label="恢复本轮候选" action={reset} />
                     <Button
@@ -1081,7 +1100,9 @@ export default function Home() {
                         : reason
                           ? labels[reason]
                           : !candidates.includes(shop)
-                            ? '最近吃过'
+                            ? list.avoid === 'yesterday'
+                              ? '昨天吃过'
+                              : '最近吃过'
                             : weight(shop, wishes) > 1
                               ? '心愿加签'
                               : '';

@@ -115,7 +115,8 @@ export function WishPanel({
       (fallback ? 'AI 没接上，先用本机识别。' : '') +
         (result.length
           ? '听到啦！' + result.map((w) => labels[w]).join('、') + '。可点标签调整。'
-          : '没听懂这一句，直接点标签吧。'),
+          : '没听懂这一句，直接点标签吧。') +
+        (/昨天|上次|最近[一二三123]次/.test(input) ? ' 历史避让请到抽取设置里选择。' : ''),
     );
   }
   function chip(w: Wish) {

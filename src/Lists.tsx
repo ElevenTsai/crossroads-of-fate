@@ -3,10 +3,21 @@ import { AppSwitch } from './AppSwitch';
 import Svg, { Path } from 'react-native-svg';
 import { Art, PillFrame, PaperFrame } from './Art';
 import { useSound, type Effect } from './Audio';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNetworkState } from 'expo-network';
+import { endpoint } from './fortune';
+import { useGame } from './state';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { marker, maxStreetRoads, remapRoads } from './roads';
-import { preferences, type ShopTag, type List, type Shop } from './engine';
+import {
+  matches,
+  shopTags,
+  suggestTags,
+  toggleTag,
+  type ShopTag,
+  type List,
+  type Shop,
+} from './engine';
 import labels from './wishes.json';
 
 type Props = {
@@ -19,7 +30,7 @@ type Props = {
   onClose: () => void;
 };
 
-type Editor = { kind: 'list'; create: boolean } | { kind: 'shop'; shop?: Shop };
+type Editor = { kind: 'tags' } | { kind: 'list'; create: boolean } | { kind: 'shop'; shop?: Shop };
 
 const defaultRoads = ['直走', '往左', '往右', '回头'];
 const ink = '#502D1E';
@@ -341,6 +352,195 @@ function ListEditor({
   );
 }
 
+function tagName(tag: ShopTag) {
+  return tag === 'noodles' ? '面食' : tag === 'inside' ? '园区内' : labels[tag];
+}
+function TagChips({
+  shop,
+  roadName,
+  change,
+}: {
+  shop: Shop;
+  roadName: string;
+  change: (next: Shop) => void;
+}) {
+  return (
+    <View style={s.wrap}>
+      {shopTags.map((tag) => (
+        <Chip
+          key={tag}
+          label={tagName(tag)}
+          selected={matches(shop, tag, roadName)}
+          onPress={() => change(toggleTag(shop, tag, roadName))}
+        />
+      ))}
+    </View>
+  );
+}
+
+function GenerateTags({ names, apply }: { names: string[]; apply: (rows: string[][]) => void }) {
+  const { data } = useGame();
+  const network = useNetworkState();
+  const offline =
+    data.offline || network.isConnected === false || network.isInternetReachable === false;
+  const [waiting, busy] = useState(false);
+  const [note, report] = useState('');
+  const controller = useRef<AbortController | null>(null);
+  const enabled = !!endpoint && !!data.ai && !offline;
+  useEffect(() => () => controller.current?.abort(), [enabled]);
+  async function run() {
+    if (!enabled || controller.current) return;
+    const request = new AbortController();
+    controller.current = request;
+    const timer = setTimeout(() => request.abort(), 12000);
+    busy(true);
+    report('');
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        signal: request.signal,
+        headers: { 'Content-Type': 'application/json', 'X-Crossroads-Context': 'tags' },
+        body: JSON.stringify({ names }),
+      });
+      if (response.status !== 200) throw Error();
+      const rows = (await response.json()).tags;
+      if (
+        !Array.isArray(rows) ||
+        rows.length !== names.length ||
+        !rows.every(Array.isArray) ||
+        request.signal.aborted
+      )
+        throw Error();
+      apply(rows);
+      report(
+        rows.some((row) => row.length)
+          ? '已补充建议，可点标签调整，保存后生效。'
+          : '店名线索不够，可以手动选择。',
+      );
+    } catch {
+      report('没拿到建议，原标签已保留。');
+    } finally {
+      clearTimeout(timer);
+      busy(false);
+      controller.current = null;
+    }
+  }
+  if (!endpoint || !names.length) return null;
+  if (!enabled)
+    return (
+      <Text style={s.note}>
+        {offline ? '离线中，可手动选标签。' : '想让小岔帮忙标注？在设置里开启 AI。'}
+      </Text>
+    );
+  if (names.some((n) => n.length > 80))
+    return <Text style={s.note}>店名超过 80 字，请缩短后再试。</Text>;
+  return (
+    <>
+      <Text style={s.note}>
+        点下方按钮会将{names.length === 1 ? '这家店的名称' : '本页 ' + names.length + ' 个店名'}发给
+        DeepSeek，仅用于推荐餐饮标签。
+      </Text>
+      {waiting ? (
+        <Text style={s.note} accessibilityLiveRegion="polite">
+          小岔正在看店名…
+        </Text>
+      ) : (
+        <Chip label="AI 生成标签" onPress={run} />
+      )}
+      {!!note && (
+        <Text style={s.note} accessibilityLiveRegion="polite">
+          {note}
+        </Text>
+      )}
+    </>
+  );
+}
+
+function TagReview({
+  list,
+  save,
+  onCancel,
+}: {
+  list: List;
+  save: (shops: Shop[]) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(list.shops);
+  const [start, page] = useState(0);
+  const [expanded, expand] = useState('');
+  const shops = draft.slice(start, start + 10);
+  const end = start + shops.length;
+  function move(index: number) {
+    page(index);
+    expand('');
+  }
+  return (
+    <>
+      <Header title="心愿标签" back="取消" onPress={onCancel} />
+      <ScrollView key={start} contentContainerStyle={s.body}>
+        {!!endpoint && (
+          <View style={s.banner}>
+            <GenerateTags
+              names={shops.map((s) => s.name)}
+              apply={(rows) =>
+                setDraft((prev) =>
+                  prev.map((shop, i) =>
+                    i >= start && i < end ? suggestTags(shop, rows[i - start]) : shop,
+                  ),
+                )
+              }
+            />
+          </View>
+        )}
+        {draft.length > 10 && (
+          <View style={s.row}>
+            {start > 0 && <Chip label="上一页" onPress={() => move(start - 10)} />}
+            <Text style={s.note}>
+              {start + 1}–{end} / {draft.length}
+            </Text>
+            {end < draft.length && <Chip label="下一页" onPress={() => move(end)} />}
+          </View>
+        )}
+        <Text style={s.note}>点店名调整。距离、价格和出餐快慢由你标记。</Text>
+        <View style={s.rows}>
+          {shops.map((shop, i) => {
+            const roadName = shop.road === null ? '' : list.roads[shop.road];
+            const open = expanded === shop.id;
+            const tags = shopTags.filter((tag) => matches(shop, tag, roadName));
+            return (
+              <View key={shop.id} style={[i > 0 && s.divider, { paddingVertical: 4 }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
+                  accessibilityLabel={'调整' + shop.name}
+                  style={s.row}
+                  onPress={() => expand(open ? '' : shop.id)}
+                >
+                  <View style={s.shop}>
+                    <Text style={s.shopName}>{shop.name}</Text>
+                    <Text style={s.note}>{tags.map(tagName).join(' · ') || '还没有标签'}</Text>
+                  </View>
+                  <Text style={s.link}>{open ? '收起' : '调整'}</Text>
+                </Pressable>
+                {open && (
+                  <TagChips
+                    shop={shop}
+                    roadName={roadName}
+                    change={(next) =>
+                      setDraft((prev) => prev.map((item) => (item.id === shop.id ? next : item)))
+                    }
+                  />
+                )}
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+      <Action label="保存标签" onPress={() => save(draft)} />
+    </>
+  );
+}
+
 function ShopEditor({
   list,
   shop,
@@ -353,7 +553,7 @@ function ShopEditor({
   save: (shops: Shop[]) => void;
 }) {
   const [text, setText] = useState(shop?.name ?? '');
-  const [tags, setTags] = useState<ShopTag[]>(shop?.tags ?? []);
+  const [draft, setDraft] = useState<Shop>(shop ?? { id: '', name: '', enabled: true, road: null });
   const [road, setRoad] = useState<number | null>(shop?.road ?? null);
   const existing = new Set(
     list.shops.filter((item) => item.id !== shop?.id).map((item) => item.name.trim()),
@@ -364,15 +564,17 @@ function ShopEditor({
     .filter(Boolean);
   const names = [...new Set(lines)].filter((name) => !existing.has(name));
   const duplicates = lines.length - names.length;
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const current = suggestTags(
+    { ...draft, name: names.length === 1 ? names[0] : '', road },
+    suggestions,
+  );
+  const roadName = road === null ? '' : list.roads[road];
 
   function submit() {
     if (!names.length) return;
     if (shop) {
-      save(
-        list.shops.map((item) =>
-          item.id === shop.id ? { ...shop, name: names[0], road, tags } : item,
-        ),
-      );
+      save(list.shops.map((item) => (item.id === shop.id ? current : item)));
     } else {
       const prefix = 'shop-' + Date.now() + '-';
       const additions = names.map((name, i) => ({
@@ -380,7 +582,8 @@ function ShopEditor({
         name,
         road,
         enabled: true,
-        tags,
+        tags: current.tags,
+        ignoredTags: current.ignoredTags,
       }));
       save([...additions, ...list.shops]);
     }
@@ -394,7 +597,10 @@ function ShopEditor({
         <TextInput
           accessibilityLabel="店名"
           value={text}
-          onChangeText={setText}
+          onChangeText={(value) => {
+            setText(value);
+            setSuggestions([]);
+          }}
           multiline={!shop}
           style={[s.input, !shop && s.batch]}
           placeholder={shop ? '店名' : '兰州拉面\n老王砂锅\n小林食堂'}
@@ -423,19 +629,24 @@ function ShopEditor({
         </View>
         <View style={s.card}>
           <Text style={s.label}>心愿标签 · 选填</Text>
-          <View style={s.wrap}>
-            {([...preferences, 'inside', 'noodles'] as const).map((tag) => (
-              <Chip
-                key={tag}
-                label={tag === 'noodles' ? '面食' : tag === 'inside' ? '园区内' : labels[tag]}
-                selected={tags.includes(tag)}
-                onPress={() =>
-                  setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag])
-                }
-              />
-            ))}
-          </View>
-          {names.length > 1 && <Text style={s.note}>标签会用在这批新店上。</Text>}
+          {names.length === 1 && (
+            <GenerateTags key={names[0]} names={names} apply={(rows) => setSuggestions(rows[0])} />
+          )}
+          <TagChips
+            shop={current}
+            roadName={roadName}
+            change={(next) =>
+              setDraft({
+                ...next,
+                tags: next.tags?.filter(
+                  (tag) => !suggestions.includes(tag) || draft.tags?.includes(tag),
+                ),
+              })
+            }
+          />
+          {names.length > 1 && (
+            <Text style={s.note}>手选标签会用于这批店。添加后可在「心愿标签」中逐家生成。</Text>
+          )}
         </View>
         <Action
           label={shop ? '保存店铺' : names.length ? `添加 ${names.length} 家店` : '添加店铺'}
@@ -497,7 +708,9 @@ export default function Lists({
           </KeyboardAvoidingView>
         </Modal>
       )}
-      {editor?.kind === 'shop' ? (
+      {editor?.kind === 'tags' ? (
+        <TagReview list={list} save={saveShops} onCancel={cancel} />
+      ) : editor?.kind === 'shop' ? (
         <ShopEditor list={list} shop={editor.shop} onCancel={cancel} save={saveShops} />
       ) : (
         <>
@@ -526,9 +739,14 @@ export default function Lists({
                   onPress={() => setEditor({ kind: 'list', create: false })}
                 />
               </View>
-              <Text style={s.note}>
-                共 {list.shops.length} 家 · 本轮 {available} 家可选
-              </Text>
+              <View style={s.row}>
+                <Text style={[s.note, s.fill]}>
+                  共 {list.shops.length} 家 · 本轮 {available} 家可选
+                </Text>
+                {!!list.shops.length && (
+                  <Chip label="心愿标签" onPress={() => setEditor({ kind: 'tags' })} />
+                )}
+              </View>
             </View>
             <Action sound="paper" label="＋ 添加店铺" onPress={() => setEditor({ kind: 'shop' })} />
             {list.shops.length ? (

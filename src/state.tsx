@@ -3,7 +3,7 @@ import type { Theme } from './daylight';
 import type { WeatherMode } from './Weather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import type { List, RecordItem, Round } from './engine';
+import { pool, type List, type RecordItem, type Round } from './engine';
 
 export const day = (at = Date.now()) => new Date(at).toDateString();
 export type Picked = RecordItem & {
@@ -76,10 +76,18 @@ export function useGame() {
   const { data, save } = useContext(Context)!;
   const list = data.lists.find((l) => l.id === data.activeId)!;
   const old = data.journals[list.id];
-  const journal: Journal =
+  let journal: Journal =
     old?.date === day()
       ? old
       : { ...old, history: old?.history ?? [], round: empty(), date: day() };
+  // Old rounds may still contain the retired temporary history filter.
+  const retired = (id: string) => id === 'yesterday';
+  if (journal.round.wishes?.some(retired)) {
+    journal = {
+      ...journal,
+      round: { ...journal.round, wishes: journal.round.wishes.filter((id) => !retired(id)) },
+    };
+  }
   function update(patch: Partial<Journal>) {
     save({ ...data, journals: { ...data.journals, [list.id]: { ...journal, ...patch } } });
   }
@@ -98,10 +106,21 @@ export function useGame() {
       else if (journals[id].pending) {
         const pending = journals[id].pending!;
         const shop = target.shops.find((s) => s.id === pending.shop.id && s.enabled);
+        const current = journals[id];
+        const allowed =
+          id !== activeId ||
+          current.date !== day() ||
+          pool(
+            target,
+            current.history,
+            current.round,
+            pending.roadOnly ? (shop?.road ?? undefined) : undefined,
+          ).some((s) => s.id === pending.shop.id);
         journals[id] = {
-          ...journals[id],
+          ...current,
           pending:
             shop &&
+            allowed &&
             (shop.road === null || !blocked || id !== activeId || !blocked.includes(shop.road))
               ? { ...pending, shop, roadName: shop.road === null ? '' : target.roads[shop.road] }
               : undefined,
