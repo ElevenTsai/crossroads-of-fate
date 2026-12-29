@@ -1,3 +1,4 @@
+import { useSound, type Effect } from './Audio';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -34,11 +35,15 @@ function Chip({
   selected?: boolean;
   onPress: () => void;
 }) {
+  const { play } = useSound();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={onPress}
+      onPress={() => {
+        play('tap');
+        onPress();
+      }}
       style={({ pressed }) => [s.chip, selected && s.selected, pressed && s.pressed]}
     >
       <Text style={s.chipText}>
@@ -53,16 +58,22 @@ function Action({
   label,
   onPress,
   disabled = false,
+  sound = 'save',
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  sound?: Effect;
 }) {
+  const { play } = useSound();
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        play(sound);
+        onPress();
+      }}
       style={({ pressed }) => [s.action, disabled && s.disabled, pressed && s.pressed]}
     >
       <Text style={s.actionLabel}>{label}</Text>
@@ -71,9 +82,17 @@ function Action({
 }
 
 function Header({ title, back, onPress }: { title: string; back: string; onPress: () => void }) {
+  const { play } = useSound();
   return (
     <View style={s.header}>
-      <Pressable accessibilityRole="button" onPress={onPress} style={s.back}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          play('paper');
+          onPress();
+        }}
+        style={s.back}
+      >
         <Text style={s.link}>‹ {back}</Text>
       </Pressable>
       <Text accessibilityRole="header" style={s.title}>
@@ -92,10 +111,18 @@ function DeleteButton({
   label: string;
   onDelete: () => void;
 }) {
+  const { play } = useSound();
   const [confirm, setConfirm] = useState(false);
   if (!confirm)
     return (
-      <Pressable accessibilityRole="button" onPress={() => setConfirm(true)} style={s.remove}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          play('tap');
+          setConfirm(true);
+        }}
+        style={s.remove}
+      >
         <Text style={s.danger}>{label}</Text>
       </Pressable>
     );
@@ -104,7 +131,14 @@ function DeleteButton({
       <Text style={s.danger}>{question}</Text>
       <View style={s.row}>
         <Chip label="取消" onPress={() => setConfirm(false)} />
-        <Pressable accessibilityRole="button" style={s.remove} onPress={onDelete}>
+        <Pressable
+          accessibilityRole="button"
+          style={s.remove}
+          onPress={() => {
+            play('block');
+            onDelete();
+          }}
+        >
           <Text style={s.danger}>确认删除</Text>
         </Pressable>
       </View>
@@ -296,6 +330,7 @@ function ShopEditor({
 }
 
 export default function Lists({ lists, activeId, onChange, onClose }: Props) {
+  const { play } = useSound();
   const [editor, setEditor] = useState<Editor | null>(null);
   const list = lists.find((item) => item.id === activeId) ?? lists[0];
   const cancel = () => setEditor(null);
@@ -342,7 +377,10 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
                 <Text style={[s.label, s.fill]}>{list.name}</Text>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setEditor({ kind: 'list', create: false })}
+                  onPress={() => {
+                    play('paper');
+                    setEditor({ kind: 'list', create: false });
+                  }}
                 >
                   <Text style={s.link}>编辑清单与路牌</Text>
                 </Pressable>
@@ -352,7 +390,7 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
                 家启用
               </Text>
             </View>
-            <Action label="＋ 添加店铺" onPress={() => setEditor({ kind: 'shop' })} />
+            <Action sound="paper" label="＋ 添加店铺" onPress={() => setEditor({ kind: 'shop' })} />
             {list.shops.length ? (
               <View style={s.rows}>
                 {list.shops.map((shop, i) => (
@@ -360,7 +398,10 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={'编辑' + shop.name}
-                      onPress={() => setEditor({ kind: 'shop', shop })}
+                      onPress={() => {
+                        play('paper');
+                        setEditor({ kind: 'shop', shop });
+                      }}
                       style={s.shop}
                     >
                       <Text style={[s.shopName, !shop.enabled && s.off]}>{shop.name}</Text>
@@ -377,13 +418,14 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
                       accessibilityLabel={'启用' + shop.name}
                       value={shop.enabled}
                       trackColor={{ true: '#7AA371', false: '#E8D7C5' }}
-                      onValueChange={(enabled) =>
+                      onValueChange={(enabled) => {
+                        play(enabled ? 'open' : 'tap');
                         saveShops(
                           list.shops.map((item) =>
                             item.id === shop.id ? { ...item, enabled } : item,
                           ),
-                        )
-                      }
+                        );
+                      }}
                     />
                   </View>
                 ))}

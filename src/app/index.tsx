@@ -1,4 +1,4 @@
-import { SoundSettings, useSound } from '../Audio';
+import { SoundSettings, useSound, type Effect } from '../Audio';
 import { useEffect, useEffectEvent, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -26,16 +26,22 @@ function Button({
   action,
   primary = false,
   lines = 1,
+  sound,
 }: {
   label: string;
   action: () => void;
   primary?: boolean;
   lines?: number;
+  sound?: Effect;
 }) {
+  const { play } = useSound();
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={action}
+      onPress={() => {
+        if (sound) play(sound);
+        action();
+      }}
       style={({ pressed }) => [s.tap, primary && s.primary, pressed && { opacity: 0.75 }]}
     >
       <Text numberOfLines={lines} style={primary ? s.primaryText : s.link}>
@@ -92,9 +98,12 @@ export default function Home() {
   const restricted = !!(blocked.length || round.skipped.length);
   const bag = options.filter((o) => o.road === null).length;
   const previous = history.find((h) => h.shop.id === pending?.shop.id);
-  const manage = () => router.push('/lists');
+  const manage = () => {
+    play('paper');
+    router.push('/lists');
+  };
   function toggle(i: number) {
-    play('tap');
+    play(blocked.includes(i) ? 'open' : 'block');
     buzz();
     update({
       pending: pending?.shop.road === i ? undefined : pending,
@@ -107,10 +116,12 @@ export default function Home() {
   function pick(next: Round, accepted = false) {
     const choices = pool(list, history, next);
     if (!choices.length) {
+      play('block');
       show('没有可选的店啦');
       return;
     }
     if (!accepted && list.avoid && choices.length === 1 && choices[0].id === history[0]?.shop.id) {
+      play('tap');
       warn(next);
       show('只剩上次那家啦');
       return;
@@ -130,13 +141,13 @@ export default function Home() {
       reveal(true);
     } else {
       reveal(false);
-      play('tap');
+      play(pending ? 'shuffle' : 'roll');
       animate(shop);
     }
   }
   function confirm(shop: Shop) {
     if (!pending) return;
-    play('tap');
+    play('depart');
     const at = pending.at;
     update({
       history: [{ shop, at }, ...history].sort((a, b) => b.at - a.at).slice(0, 100),
@@ -153,6 +164,7 @@ export default function Home() {
     if (!pool(list, history, next).length) {
       update({ round: next, pending: undefined });
       reveal(false);
+      play('block');
       show('没有可选的店啦');
       return;
     }
@@ -165,6 +177,7 @@ export default function Home() {
   );
   const result = visible && pending;
   const reset = () => {
+    play('open');
     update({ round: empty(), pending: undefined });
     show('');
     reveal(false);
@@ -175,9 +188,9 @@ export default function Home() {
         {result ? (
           <View style={s.fill}>
             <View style={s.bar}>
-              <Button label="‹ 路口" action={() => reveal(false)} />
+              <Button sound="paper" label="‹ 路口" action={() => reveal(false)} />
               <Text style={s.smallTitle}>小岔选好啦！</Text>
-              <Button label="详情" action={() => show('这次怎么选的')} />
+              <Button sound="paper" label="详情" action={() => show('这次怎么选的')} />
             </View>
             <Image
               style={{ width: '100%', height: Math.min(width, 520) * 1.09, flexShrink: 1 }}
@@ -207,6 +220,7 @@ export default function Home() {
                   action={() => (list.avoid ? skip() : pick(round))}
                 />
                 <Button
+                  sound={list.avoid ? 'paper' : undefined}
                   label={list.avoid ? '改选其他' : '本轮跳过'}
                   action={() => (list.avoid ? show('实际选了哪家') : skip())}
                 />
@@ -217,11 +231,18 @@ export default function Home() {
           <>
             <View style={s.head}>
               <View style={s.bar}>
-                <Button label="足迹" action={() => show('最近足迹')} />
+                <Button sound="paper" label="足迹" action={() => show('最近足迹')} />
                 {title}
-                <Button label="设置" action={() => show('抽取设置')} />
+                <Button sound="paper" label="设置" action={() => show('抽取设置')} />
               </View>
-              <Pressable accessibilityRole="button" style={s.pill} onPress={() => show('切换清单')}>
+              <Pressable
+                accessibilityRole="button"
+                style={s.pill}
+                onPress={() => {
+                  play('paper');
+                  show('切换清单');
+                }}
+              >
                 <Text numberOfLines={1} style={s.pillText}>
                   {list.name} ▾
                 </Text>
@@ -239,12 +260,17 @@ export default function Home() {
               {!moving && pending ? (
                 <View style={s.bar}>
                   <View style={s.fill}>
-                    <Button label={'待确认 · ' + pending.shop.name} action={() => reveal(true)} />
+                    <Button
+                      sound="paper"
+                      label={'待确认 · ' + pending.shop.name}
+                      action={() => reveal(true)}
+                    />
                   </View>
-                  <Button label="忽略" action={() => update({ pending: undefined })} />
+                  <Button sound="tap" label="忽略" action={() => update({ pending: undefined })} />
                 </View>
               ) : restricted ? (
                 <Button
+                  sound="open"
                   label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
                   action={() => update({ round: empty() })}
                 />
@@ -253,7 +279,14 @@ export default function Home() {
                   <Text style={s.hint}>点路牌，跳过这条路</Text>
                 </View>
               )}
-              <Pressable accessibilityRole="button" onPress={() => show('抽取设置')} style={s.mode}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  play('paper');
+                  show('抽取设置');
+                }}
+                style={s.mode}
+              >
                 <Text numberOfLines={1} adjustsFontSizeToFit style={s.note}>
                   {modes[list.avoid]} · {options.length} 家可选
                   {bag ? ' · 挎包 ' + bag : ''} ›
@@ -275,13 +308,15 @@ export default function Home() {
                     animate(undefined);
                     play('reveal');
                     reveal(true);
-                  } else if (pending) reveal(true);
-                  else if (!list.shops.some((x) => x.enabled)) manage();
+                  } else if (pending) {
+                    play('paper');
+                    reveal(true);
+                  } else if (!list.shops.some((x) => x.enabled)) manage();
                   else pick(round);
                 }}
               />
               <View style={s.nav}>
-                <Button label="✦  候选" action={() => show('本轮候选')} />
+                <Button sound="paper" label="✦  候选" action={() => show('本轮候选')} />
                 <Button label="▤  清单" action={manage} />
               </View>
             </View>
@@ -305,7 +340,7 @@ export default function Home() {
           <View style={s.sheet}>
             <View style={s.bar}>
               <Text style={s.smallTitle}>{panel}</Text>
-              <Button label="关闭" action={() => show('')} />
+              <Button sound="tap" label="关闭" action={() => show('')} />
             </View>
             <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
               {panel === '抽取设置' && (
@@ -315,6 +350,7 @@ export default function Home() {
                   </Text>
                   {modes.map((m, i) => (
                     <Button
+                      sound="tap"
                       key={m}
                       label={(list.avoid === i ? '✓  ' : '') + m}
                       action={() => {
@@ -327,6 +363,7 @@ export default function Home() {
                     />
                   ))}
                   <Button
+                    sound="tap"
                     label={'极速模式 · ' + (data.fast ? '已开启' : '已关闭')}
                     action={() => save({ ...data, fast: !data.fast })}
                   />
@@ -338,6 +375,7 @@ export default function Home() {
                 <>
                   {data.lists.map((l) => (
                     <Button
+                      sound="open"
                       key={l.id}
                       lines={2}
                       label={(l === list ? '✓  ' : '') + l.name}
@@ -360,6 +398,7 @@ export default function Home() {
                 <>
                   {pending && (
                     <Button
+                      sound="paper"
                       label={'补记 · ' + pending.shop.name}
                       action={() => show('实际选了哪家')}
                     />
@@ -374,6 +413,7 @@ export default function Home() {
                   ))}
                   {!!history.length && (
                     <Button
+                      sound="block"
                       label="撤销最近一次确认"
                       action={() => {
                         update({ history: history.slice(1) });
@@ -418,6 +458,7 @@ export default function Home() {
                   <Text style={s.note}>点店名可以本轮跳过它。挎包里的店还没有指定路牌。</Text>
                   {options.map((o) => (
                     <Button
+                      sound="block"
                       key={o.id}
                       lines={2}
                       label={
