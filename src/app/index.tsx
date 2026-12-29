@@ -75,7 +75,35 @@ function Button({
     </Pressable>
   );
 }
-function AIButton({ offline }: { offline: boolean }) {
+function SettingSwitch({
+  label,
+  value,
+  disabled,
+  change,
+}: {
+  label: string;
+  value: boolean;
+  disabled?: boolean;
+  change: (value: boolean) => void;
+}) {
+  const { play } = useSound();
+  return (
+    <View style={s.setting}>
+      <Text style={[s.link, { flexShrink: 1 }]}>{label}</Text>
+      <Switch
+        accessibilityLabel={label}
+        value={value}
+        disabled={disabled}
+        trackColor={{ true: '#e75336', false: '#c6ab93' }}
+        onValueChange={(next) => {
+          play('tap');
+          change(next);
+        }}
+      />
+    </View>
+  );
+}
+function AISwitch({ offline }: { offline: boolean }) {
   const { data, save } = useGame();
   const [checking, set] = useState(false);
   const [error, fail] = useState(false);
@@ -101,26 +129,14 @@ function AIButton({ offline }: { offline: boolean }) {
   }, [checking]);
   return (
     <>
-      <Button
-        sound="tap"
-        label={
-          '小岔多说一句 · AI ' +
-          (checking
-            ? '连接中…'
-            : data.ai
-              ? offline
-                ? '已暂停'
-                : '已开启'
-              : offline
-                ? '不可用'
-                : '已关闭')
-        }
-        action={() => {
-          if (data.ai) save({ ...data, ai: false });
-          else if (!offline && !checking) {
-            fail(false);
-            set(true);
-          }
+      <SettingSwitch
+        label={checking ? 'AI 连接中…' : '小岔多说一句 · AI'}
+        value={!!data.ai}
+        disabled={checking || (offline && !data.ai)}
+        change={(value) => {
+          fail(false);
+          if (!value) save({ ...data, ai: false });
+          else if (!offline) set(true);
         }}
       />
       {error && <Text style={s.note}>无法连接 AI 服务，请检查联网权限或稍后再试。</Text>}
@@ -553,21 +569,16 @@ export default function Home() {
                       if (key === 'offline' && !available && !weatherEndpoint) return null;
                       const label = key === 'fast' ? '极速模式' : '离线模式';
                       return (
-                        <View style={s.setting} key={key}>
-                          <Text style={s.link}>{label}</Text>
-                          <Switch
-                            accessibilityLabel={label}
-                            value={!!data[key]}
-                            trackColor={{ true: '#e75336', false: '#c6ab93' }}
-                            onValueChange={(value) => {
-                              play('tap');
-                              save({ ...data, [key]: value });
-                            }}
-                          />
-                        </View>
+                        <SettingSwitch
+                          key={key}
+                          label={label}
+                          value={!!data[key]}
+                          change={(value) => save({ ...data, [key]: value })}
+                        />
                       );
                     })}
                     {offline && <Text style={s.note}>天气和 AI 已暂停</Text>}
+                    {available && <AISwitch key={String(offline)} offline={offline} />}
                     {!!weatherEndpoint && (
                       <Button
                         sound="paper"
@@ -585,14 +596,14 @@ export default function Home() {
                         action={() => show('出门天气')}
                       />
                     )}
-                    {available && (
-                      <>
-                        <AIButton key={String(offline)} offline={offline} />
-                        <Text style={s.note}>只向 DeepSeek 发送时段、天气和是否重抽。</Text>
-                      </>
-                    )}
-                    <SoundSettings />
                     <Button label="重新开始本轮" action={reset} />
+                    <View style={s.systemHeading}>
+                      <Art name="gear" size={22} />
+                      <Text accessibilityRole="header" style={s.smallTitle}>
+                        系统设置
+                      </Text>
+                    </View>
+                    <SoundSettings />
                   </>
                 )}
                 {panel === '切换清单' && (
@@ -860,6 +871,14 @@ const s = StyleSheet.create({
     backgroundColor: '#fffaebaa',
   },
   chosen: { backgroundColor: '#ffe193', borderColor: '#ae5a28', transform: [{ rotate: '-1deg' }] },
+  systemHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 24,
+    marginBottom: 12,
+    paddingLeft: 12,
+  },
   setting: {
     minHeight: 49,
     flexDirection: 'row',

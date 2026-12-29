@@ -35,29 +35,29 @@ export function Art({
   );
 }
 
-// Keep the illustrated ends at their native aspect ratio. Only the blank
-// middle 62.5% of the 864 × 1152 sheet changes height with the dialog.
+// Keep the whole title on the top quarter of the 864 × 1152 paper.
+// Stretch only the middle 9/16, overlapping the edges to avoid pixel seams.
 export function PaperFrame({ children }: { children: ReactNode }) {
   return (
     <View style={styles.sheet}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <View style={styles.end}>
+        <View style={styles.top}>
           <Image
             accessible={false}
             source={art.paper}
             resizeMode="stretch"
-            style={[styles.edge, { top: 0 }]}
+            style={styles.topImage}
           />
         </View>
         <View style={styles.middle}>
           <Image accessible={false} source={art.paper} resizeMode="stretch" style={styles.strip} />
         </View>
-        <View style={styles.end}>
+        <View style={styles.bottom}>
           <Image
             accessible={false}
             source={art.paper}
             resizeMode="stretch"
-            style={[styles.edge, { bottom: 0 }]}
+            style={styles.bottomImage}
           />
         </View>
       </View>
@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 430,
     maxHeight: '90%',
-    minHeight: 220,
+    minHeight: 256,
     overflow: 'hidden',
   },
   sheetContent: {
@@ -81,8 +81,10 @@ const styles = StyleSheet.create({
     minHeight: 0,
     overflow: 'hidden',
   },
-  end: { width: '100%', aspectRatio: 4, overflow: 'hidden' },
-  edge: { position: 'absolute', width: '100%', height: '533.333333%' },
-  middle: { flex: 1, overflow: 'hidden' },
-  strip: { position: 'absolute', width: '100%', height: '160%', top: '-30%' },
+  top: { width: '100%', aspectRatio: 3, overflow: 'hidden' },
+  topImage: { position: 'absolute', width: '100%', height: '400%', top: 0 },
+  middle: { flex: 1, marginVertical: -1, overflow: 'hidden' },
+  strip: { position: 'absolute', width: '100%', height: '177.777778%', top: '-44.444444%' },
+  bottom: { width: '100%', aspectRatio: 4, overflow: 'hidden' },
+  bottomImage: { position: 'absolute', width: '100%', height: '533.333333%', bottom: 0 },
 });
