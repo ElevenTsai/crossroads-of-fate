@@ -492,8 +492,8 @@ export default function Home() {
           <>
             <View style={s.fill}>
               <View style={[s.head, { paddingTop: insets.top + 3 }]}>
-                {/* Cover the full path fade (up to 136 of 880 units). */}
-                <Sky weather={sceneWeather} night={night} overlap={Math.ceil(height * 0.16)} />
+                {/* Keep the sky behind the transparent treetops and distant paths. */}
+                <Sky weather={sceneWeather} night={night} overlap={Math.ceil(height * 0.22)} />
                 <View style={s.bar}>
                   <Pressable
                     accessibilityRole="button"

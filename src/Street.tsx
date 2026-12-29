@@ -11,7 +11,6 @@ import {
 import Svg, {
   ClipPath,
   Defs,
-  G,
   Image as Painting,
   LinearGradient,
   Mask,
@@ -19,9 +18,8 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
-import { useEffect, useState } from 'react';
+import { useId, useEffect, useState } from 'react';
 import { AtmosphereLayer, Moonlight, type Atmosphere } from './Atmosphere';
-import skyline from '../assets/art/skyline.json';
 import { Kitten } from './Kitten';
 import { marker } from './roads';
 import type { List, Shop } from './engine';
@@ -38,82 +36,56 @@ const maps = [
   require('../assets/art/map.png'),
   require('../assets/art/map5.png'),
 ];
-// Each painting has a skyline sampled every 2 units in an 800 × 880 view box.
-function outline(samples: number[]) {
-  let d = 'M0 ' + samples[0];
-  samples.forEach((y, i) => {
-    const next = samples[i + 1] ?? y;
-    d += ` Q${2 * i + 1} ${y} ${2 * i + 2} ${(y + next) / 2}`;
-  });
-  return d + ' V880 H0 Z';
-}
-
-const silhouettes = skyline.map(outline);
-
-// The four-way street recedes farther into the painting. Map 2 has no forward path.
-const paths = [
-  null,
-  { left: 352, right: 448, top: 0, end: 68 },
-  null,
-  { left: 338, right: 462, top: 0, end: 68 },
-  { left: 324, right: 460, top: 82, end: 136 },
-  { left: 350, right: 450, top: 0, end: 68 },
-];
 
 function Scenery({ count, atmosphere }: { count: number; atmosphere: Atmosphere }) {
-  const map = maps[count] ? count : 2;
-  const path = paths[map];
-  const edge = silhouettes[map - 1];
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%" viewBox="0 0 800 880" preserveAspectRatio="none">
+      <Svg width="100%" height="100%" viewBox="0 0 1196 1315" preserveAspectRatio="xMidYMin slice">
         <Defs>
-          {path && (
-            <LinearGradient
-              id="distance"
-              gradientUnits="userSpaceOnUse"
-              x1={0}
-              x2={0}
-              y1={path.top}
-              y2={path.end}
-            >
-              <Stop offset="0" stopColor="white" stopOpacity={0} />
-              <Stop offset="1" stopColor="white" />
-            </LinearGradient>
-          )}
-          {path && (
-            <ClipPath id="sides">
-              <Path d={`M0 0 H${path.left} V880 H0 Z M800 0 H${path.right} V880 H800 Z`} />
-            </ClipPath>
-          )}
-          <Mask id="streetFade" maskUnits="userSpaceOnUse" x={0} y={0} width={800} height={880}>
-            {path && (
-              <Rect
-                x={path.left}
-                width={path.right - path.left}
-                height={880}
-                fill="url(#distance)"
-              />
-            )}
-            {/* Feather only the first few pixels along the actual tree and roof contours. */}
-            <G clipPath={path ? 'url(#sides)' : undefined} fill="white">
-              <Path d={edge} opacity={0.48} />
-              <Path d={edge} transform="translate(0 2)" opacity={0.52} />
-              <Path d={edge} transform="translate(0 5)" opacity={0.6} />
-              <Path d={edge} transform="translate(0 9)" />
-            </G>
+          <LinearGradient id="mist" x1="0%" x2="0%" y1="0%" y2="100%">
+            <Stop offset="0" stopColor="white" stopOpacity={0} />
+            <Stop offset="0.065" stopColor="white" />
+          </LinearGradient>
+          <Mask id="skyEdge" maskUnits="userSpaceOnUse" x={0} y={0} width={1196} height={1315}>
+            <Rect width={1196} height={1315} fill="url(#mist)" />
           </Mask>
         </Defs>
-        <Painting
-          mask="url(#streetFade)"
-          href={maps[map]}
-          width={800}
-          height={880}
-          preserveAspectRatio="none"
-        />
+        <Painting href={maps[count] ?? maps[2]} width={1196} height={1315} mask="url(#skyEdge)" />
       </Svg>
       <AtmosphereLayer {...atmosphere} />
     </View>
+  );
+}
+
+// Keep the grass at the base of the post, but exclude the opaque cast shadow in wood.png.
+function Signpost({ flip, off }: { flip: boolean; off: boolean }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+    <Svg
+      width="100%"
+      height="100%"
+      viewBox="0 0 520 390"
+      preserveAspectRatio="none"
+      style={[s.map, flip && { transform: [{ scaleX: -1 }] }, off && { opacity: 0.88 }]}
+    >
+      <Defs>
+        <ClipPath id={id}>
+          <Path d="M0 0H520V390H248L244 363Q222 364 202 342Q210 336 223 347L212 323H0Z" />
+        </ClipPath>
+      </Defs>
+      <Path
+        d="M116 353Q125 336 193 332Q226 327 282 341L314 359Q275 369 198 365T116 353Z"
+        fill="#48334c"
+        opacity={0.18}
+      />
+      <Path d="M196 353Q225 342 286 348L321 360Q250 370 196 353Z" fill="#493143" opacity={0.13} />
+      <Painting
+        clipPath={`url(#${id})`}
+        href={require('../assets/art/wood.png')}
+        width={520}
+        height={390}
+      />
+    </Svg>
   );
 }
 
@@ -180,7 +152,7 @@ export function Street({
 
   const badge = Math.min(36, Math.max(23, width * 0.058));
   // Keep the paws on the paving above the five-way junction's flower bed.
-  const foot = size === 5 ? 0.56 : size === 4 ? 0.65 : 0.67;
+  const foot = size === 5 ? 0.6 : size === 4 ? 0.65 : 0.67;
   const catHeight = Math.min(width * 0.39, height * (size === 5 ? 0.26 : layout ? 0.33 : 0.22));
   const rotate = motion.interpolate({
     inputRange: [0, 0.15, 0.35, 0.55, 0.7, 1],
@@ -244,9 +216,9 @@ export function Street({
         const [x, y] = anchors[arrow];
         const side = arrow === '←' || arrow === '→';
         const foot = side
-          ? ({ 5: 37, 3: 42, 2: 27, 4: 43 }[size] ?? y)
+          ? ({ 5: 41, 3: 43, 2: 38, 4: 46 }[size] ?? y)
           : arrow === '↑'
-            ? 28
+            ? 32
             : arrow === '↓'
               ? 94
               : y;
@@ -267,11 +239,7 @@ export function Street({
               pressed && { opacity: 0.75 },
             ]}
           >
-            <Image
-              source={require('../assets/art/wood.png')}
-              resizeMode="stretch"
-              style={[s.map, flip && { transform: [{ scaleX: -1 }] }, off && { opacity: 0.88 }]}
-            />
+            <Signpost flip={flip} off={off} />
             <View style={[s.lettering, flip ? { right: '16%' } : { left: '16%' }]}>
               <Text
                 numberOfLines={1}

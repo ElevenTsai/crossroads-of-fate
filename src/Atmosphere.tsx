@@ -191,7 +191,7 @@ export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
             StyleSheet.absoluteFill,
             {
               opacity: night ? 0.22 : 1,
-              backgroundImage: `linear-gradient(to bottom, ${tint.slice(0, 7)}00, ${tint} 5%)`,
+              backgroundImage: `linear-gradient(to bottom, ${tint.slice(0, 7)}00, ${tint} 18%)`,
             },
           ]}
         />
@@ -212,7 +212,7 @@ export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
         <View
           style={[
             StyleSheet.absoluteFill,
-            { backgroundImage: 'linear-gradient(120deg, #ffec8990, #fff8ae00 48%)' },
+            { backgroundImage: 'linear-gradient(150deg, #ffec8900 6%, #ffec8955 21%, #fff8ae00 48%)' },
           ]}
         />
       )}
