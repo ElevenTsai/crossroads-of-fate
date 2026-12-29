@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   row: { flexDirection: "row", alignItems: "center", minHeight: 40, gap: 10 },
-  label: { fontWeight: "700", color: "#522c1a", fontSize: 18, flex: 1 },
+  label: { fontFamily: "Play", color: "#522c1a", fontSize: 18, flex: 1 },
   level: { fontSize: 17, color: "#73432c", fontVariant: ["tabular-nums"] },
   track: { width: "100%", height: 40 },
 });

@@ -1,3 +1,4 @@
+import { Art } from './Art';
 import { useSound, type Effect } from './Audio';
 import { useState } from 'react';
 import {
@@ -10,20 +11,21 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { marker, remapRoads } from './roads';
 import type { List, Shop } from './engine';
 
 type Props = {
   lists: List[];
   activeId: string;
-  onChange: (lists: List[], activeId: string) => void;
+  onChange: (lists: List[], activeId: string, origins?: (number | null)[]) => void;
   onClose: () => void;
 };
 
 type Editor = { kind: 'list'; create: boolean } | { kind: 'shop'; shop?: Shop };
-const arrows = ['↑', '←', '→', '↓'];
+
 const defaultRoads = ['直走', '往左', '往右', '回头'];
 const ink = '#502D1E';
-const coral = '#E75336';
+
 const muted = '#865E43';
 
 function Chip({
@@ -76,6 +78,7 @@ function Action({
       }}
       style={({ pressed }) => [s.action, disabled && s.disabled, pressed && s.pressed]}
     >
+      <Art name="paint" />
       <Text style={s.actionLabel}>{label}</Text>
     </Pressable>
   );
@@ -95,9 +98,12 @@ function Header({ title, back, onPress }: { title: string; back: string; onPress
       >
         <Text style={s.link}>‹ {back}</Text>
       </Pressable>
-      <Text accessibilityRole="header" style={s.title}>
-        {title}
-      </Text>
+      <View style={s.heading}>
+        <Art name="book" size={30} />
+        <Text accessibilityRole="header" style={s.title}>
+          {title}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -158,8 +164,19 @@ function ListEditor({
   onCancel: () => void;
 } & Pick<Props, 'lists' | 'onChange'>) {
   const [name, setName] = useState(create ? '' : list.name);
-  const [roads, setRoads] = useState(create ? defaultRoads : list.roads);
-  const trimmed = roads.map((road) => road.trim());
+  const { play } = useSound();
+  const [roads, setRoads] = useState(() =>
+    (create ? defaultRoads : list.roads).map((name, index) => ({
+      name,
+      origin: index as number | null,
+    })),
+  );
+  const origins = roads.map((row) => row.origin);
+  const mapping = remapRoads(origins);
+  const removed = create
+    ? 0
+    : list.shops.filter((shop) => shop.road !== null && mapping.shop(shop).road === null).length;
+  const trimmed = roads.map((road) => road.name.trim());
   const duplicate = lists.some(
     (item) => (create || item.id !== list.id) && item.name === name.trim(),
   );
@@ -178,8 +195,11 @@ function ListEditor({
       onChange([...lists, { id, ...changes, shops: [], avoid: 1 }], id);
     } else {
       onChange(
-        lists.map((item) => (item.id === list.id ? { ...item, ...changes } : item)),
+        lists.map((item) =>
+          item.id === list.id ? { ...item, ...changes, shops: item.shops.map(mapping.shop) } : item,
+        ),
         list.id,
+        origins,
       );
     }
   }
@@ -202,23 +222,43 @@ function ListEditor({
           returnKeyType="done"
         />
         <View style={s.card}>
-          <Text style={s.label}>路牌上的字</Text>
-          <Text style={s.note}>用大家熟悉的地标，改名不会改变店铺归属。</Text>
+          <Text style={s.label}>路牌分类 · {roads.length}</Text>
+          <Text style={s.note}>
+            {roads.length > 5 ? '超过 5 类，首页用列表展示' : '首页显示 ' + roads.length + ' 条路'}
+          </Text>
           {roads.map((road, index) => (
             <View key={index} style={s.roadField}>
-              <Text style={s.arrow}>{arrows[index]}</Text>
+              <Text style={s.arrow}>{marker(roads.length, index)}</Text>
               <TextInput
                 style={[s.input, s.fill]}
-                accessibilityLabel={['上方路牌', '左边路牌', '右边路牌', '下方路牌'][index]}
-                value={road}
-                placeholder={defaultRoads[index]}
+                accessibilityLabel={'路牌 ' + (index + 1)}
+                value={road.name}
+                placeholder={'分类名称'}
                 placeholderTextColor={muted}
                 onChangeText={(value) =>
-                  setRoads(roads.map((item, i) => (i === index ? value : item)))
+                  setRoads(roads.map((item, i) => (i === index ? { ...item, name: value } : item)))
                 }
               />
+              {roads.length > 1 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={'移除路牌 ' + (index + 1)}
+                  style={s.minus}
+                  onPress={() => {
+                    play('block');
+                    setRoads(roads.filter((_, i) => i !== index));
+                  }}
+                >
+                  <Text style={s.danger}>－</Text>
+                </Pressable>
+              )}
             </View>
           ))}
+          <Chip
+            label="＋ 添加路牌"
+            onPress={() => setRoads([...roads, { name: '', origin: null }])}
+          />
+          {removed > 0 && <Text style={s.note}>保存后，{removed} 家店会移到挎包。</Text>}
         </View>
         {!!error && (
           <Text accessibilityLiveRegion="polite" style={s.danger}>
@@ -304,7 +344,7 @@ function ShopEditor({
             {list.roads.map((name, i) => (
               <Chip
                 key={i}
-                label={arrows[i] + ' ' + name}
+                label={marker(list.roads.length, i) + ' ' + name}
                 selected={road === i}
                 onPress={() => setRoad(i)}
               />
@@ -334,8 +374,8 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const list = lists.find((item) => item.id === activeId) ?? lists[0];
   const cancel = () => setEditor(null);
-  function finish(next: List[], id: string) {
-    onChange(next, id);
+  function finish(next: List[], id: string, origins?: (number | null)[]) {
+    onChange(next, id, origins);
     cancel();
   }
   function saveShops(shops: Shop[]) {
@@ -347,6 +387,7 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={s.page}>
+      <Art name="grain" />
       {editor?.kind === 'list' ? (
         <ListEditor
           list={list}
@@ -408,7 +449,7 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
                       <Text style={s.note}>
                         {shop.road === null
                           ? '小岔的挎包'
-                          : arrows[shop.road] + ' ' + list.roads[shop.road]}
+                          : marker(list.roads.length, shop.road) + ' ' + list.roads[shop.road]}
                         {!shop.enabled && ' · 已停用'}
                       </Text>
                     </Pressable>
@@ -446,16 +487,17 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#FFF8E9' },
   fill: { flex: 1 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   header: {
     justifyContent: 'center',
     alignItems: 'center',
     minHeight: 62,
     borderBottomWidth: 1,
-    borderColor: '#EEDCC2',
+    borderColor: '#c6935680',
   },
   back: { position: 'absolute', left: 18, justifyContent: 'center', minHeight: 44 },
-  link: { fontSize: 18, color: '#9D432B', fontWeight: '700', paddingVertical: 12 },
-  title: { color: ink, fontSize: 22, fontWeight: '900', letterSpacing: 1 },
+  link: { fontSize: 18, color: '#9D432B', fontFamily: 'Play', paddingVertical: 12 },
+  title: { color: ink, fontSize: 26, fontFamily: 'Play', letterSpacing: 1 },
   body: { padding: 18, gap: 16, paddingBottom: 42 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -470,49 +512,42 @@ const s = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#DDC5A5',
   },
-  chipText: { color: ink, fontWeight: '700', fontSize: 17 },
+  chipText: { color: ink, fontFamily: 'Play', fontSize: 17 },
   selected: { backgroundColor: '#FFDF92', borderColor: '#B46B30' },
-  action: {
-    backgroundColor: coral,
-    alignItems: 'center',
-    borderRadius: 28,
-    paddingVertical: 13,
-    borderBottomWidth: 4,
-    borderColor: '#BB3923',
-  },
-  actionLabel: { color: '#FFFFFF', fontWeight: '900', fontSize: 18 },
+  action: { alignItems: 'center', justifyContent: 'center', height: 59, paddingBottom: 5 },
+  actionLabel: { color: '#fff9ea', fontFamily: 'Play', fontSize: 23 },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
   disabled: { opacity: 0.5 },
   banner: {
-    backgroundColor: '#FFEBBE',
+    backgroundColor: '#ffe2a6ba',
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingTop: 4,
     paddingBottom: 14,
   },
-  label: { color: ink, fontSize: 18, fontWeight: '800' },
+  label: { color: ink, fontSize: 18, fontFamily: 'Play' },
   note: { color: muted, fontSize: 16, lineHeight: 23 },
   danger: { color: '#B43824', fontSize: 15, fontWeight: '600' },
   remove: { paddingVertical: 14, alignItems: 'center' },
   rows: {
     borderRadius: 20,
     paddingHorizontal: 16,
-    backgroundColor: '#FFFDF8',
-    borderColor: '#EEDCC2',
+    backgroundColor: '#fffaf0c9',
+    borderColor: '#c6935680',
     borderWidth: 1,
   },
   shopRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   // iOS Switch defaults to alignSelf: 'flex-start' even in a centered row.
   shopSwitch: { alignSelf: 'center' },
   shop: { flex: 1, paddingVertical: 13, gap: 3 },
-  shopName: { color: ink, fontSize: 18, fontWeight: '700' },
+  shopName: { color: ink, fontSize: 18, fontFamily: 'Play' },
   off: { color: muted, textDecorationLine: 'line-through' },
-  divider: { borderTopWidth: 1, borderColor: '#EFDFCD' },
+  divider: { borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#EFDFCD' },
   card: {
-    backgroundColor: '#FFFDF8',
+    backgroundColor: '#fffaf0c9',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#EEDCC2',
+    borderColor: '#c6935680',
     padding: 16,
     gap: 12,
   },
@@ -528,6 +563,7 @@ const s = StyleSheet.create({
     minHeight: 48,
   },
   batch: { height: 145, textAlignVertical: 'top', lineHeight: 24 },
+  minus: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   roadField: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   arrow: { color: muted, fontSize: 23, width: 27, textAlign: 'center' },
 });

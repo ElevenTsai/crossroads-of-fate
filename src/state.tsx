@@ -1,3 +1,4 @@
+import { remapRoads } from './roads';
 import type { WeatherMode } from './Weather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
@@ -75,16 +76,29 @@ export function useGame() {
   function update(patch: Partial<Journal>) {
     save({ ...data, journals: { ...data.journals, [list.id]: { ...journal, ...patch } } });
   }
-  function change(lists: List[], activeId: string) {
+  function change(lists: List[], activeId: string, origins?: (number | null)[]) {
     const journals = { ...data.journals };
+    const current = journals[activeId];
+    if (origins && current) {
+      const mapping = remapRoads(origins);
+      journals[activeId] = {
+        ...current,
+        round: { ...current.round, blocked: mapping.blocked(current.round.blocked) },
+      };
+    }
     for (const id of Object.keys(journals)) {
       const target = lists.find((l) => l.id === id);
       if (!target) delete journals[id];
-      else if (
-        journals[id].pending &&
-        !target.shops.some((s) => s.id === journals[id].pending?.shop.id && s.enabled)
-      )
-        journals[id] = { ...journals[id], pending: undefined };
+      else if (journals[id].pending) {
+        const pending = journals[id].pending!;
+        const shop = target.shops.find((s) => s.id === pending.shop.id && s.enabled);
+        journals[id] = {
+          ...journals[id],
+          pending: shop
+            ? { ...pending, shop, roadName: shop.road === null ? '' : target.roads[shop.road] }
+            : undefined,
+        };
+      }
     }
     save({ ...data, lists, activeId, journals });
   }

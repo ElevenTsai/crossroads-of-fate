@@ -1,8 +1,9 @@
+import { Art } from '../Art';
 import { useNetworkState } from 'expo-network';
 import { useWeather, WeatherPanel } from '../Weather';
 import { available, useFortune, weatherEndpoint, checkAI } from '../fortune';
 import { SoundSettings, useSound, type Effect } from '../Audio';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useState } from 'react';
 import {
   AccessibilityInfo,
   AppState,
@@ -12,11 +13,12 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
@@ -24,6 +26,7 @@ import { draw, pool, Round, Shop } from '../engine';
 import { day, empty, Picked, useGame } from '../state';
 import { Street, ink, coral, cream } from '../Street';
 
+const InsideSheet = createContext(false);
 function Button({
   label,
   action,
@@ -38,6 +41,7 @@ function Button({
   sound?: Effect;
 }) {
   const { play } = useSound();
+  const sheet = useContext(InsideSheet);
   return (
     <Pressable
       accessibilityRole="button"
@@ -45,9 +49,21 @@ function Button({
         if (sound) play(sound);
         action();
       }}
-      style={({ pressed }) => [s.tap, primary && s.primary, pressed && { opacity: 0.75 }]}
+      style={({ pressed }) => [
+        s.tap,
+        sheet && s.option,
+        sheet && label.startsWith('✓') && s.checked,
+        primary && s.primary,
+        pressed && { opacity: 0.75 },
+      ]}
     >
-      <Text numberOfLines={lines} style={primary ? s.primaryText : s.link}>
+      {primary && (
+        <>
+          <Art name="paint" />
+          <Art name="paw" size={28} light />
+        </>
+      )}
+      <Text adjustsFontSizeToFit numberOfLines={lines} style={primary ? s.primaryText : s.link}>
         {label}
       </Text>
     </Pressable>
@@ -131,6 +147,7 @@ export default function Home() {
   const [reduce, setReduce] = useState(false);
   const { width, height } = useWindowDimensions();
   const compact = height < 710;
+  const insets = useSafeAreaInsets();
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduce);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
@@ -234,11 +251,6 @@ export default function Home() {
     }
     pick(next);
   }
-  const title = (
-    <Text adjustsFontSizeToFit numberOfLines={1} style={[s.title, width < 360 && { fontSize: 25 }]}>
-      命运的十字路口
-    </Text>
-  );
   const result = visible && pending;
   const reset = () => {
     play('open');
@@ -247,10 +259,11 @@ export default function Home() {
     reveal(false);
   };
   return (
-    <SafeAreaView style={s.page}>
-      <View style={s.frame}>
+    <SafeAreaView edges={['left', 'right']} style={s.page}>
+      <View style={[s.frame, { paddingBottom: insets.bottom }]}>
+        <Art name="grain" />
         {result ? (
-          <View style={s.fill}>
+          <View style={[s.fill, { paddingTop: insets.top }]}>
             <View style={s.bar}>
               <Button sound="paper" label="‹ 路口" action={() => reveal(false)} />
               <Text style={s.smallTitle}>小岔选好啦！</Text>
@@ -301,78 +314,114 @@ export default function Home() {
           </View>
         ) : (
           <>
-            <View style={s.head}>
-              <View style={s.bar}>
-                <Button sound="paper" label="足迹" action={() => show('最近足迹')} />
-                {title}
-                <Button sound="paper" label="设置" action={() => show('抽取设置')} />
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                style={s.pill}
-                onPress={() => {
-                  play('paper');
-                  show('切换清单');
-                }}
-              >
-                <Text numberOfLines={1} style={s.pillText}>
-                  {list.name} ▾
-                </Text>
-              </Pressable>
-            </View>
-            <Street
-              list={list}
-              options={options}
-              blocked={blocked}
-              toggle={toggle}
-              target={moving}
-            />
-            <View style={s.footer}>
-              {/* Keep the status row at button height in every state so the street stays put. */}
-              {!moving && pending ? (
+            <View style={s.fill}>
+              {list.roads.length === 4 && <Art name="town" />}
+              <View style={[s.head, { paddingTop: insets.top + 3 }]}>
                 <View style={s.bar}>
-                  <View style={s.fill}>
-                    <Button
-                      sound="paper"
-                      label={'待确认 · ' + pending.shop.name}
-                      action={() => reveal(true)}
-                    />
-                  </View>
-                  <Button sound="tap" label="忽略" action={() => update({ pending: undefined })} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="足迹"
+                    style={s.icon}
+                    onPress={() => {
+                      play('paper');
+                      show('最近足迹');
+                    }}
+                  >
+                    <Art name="paw" size={26} />
+                  </Pressable>
+                  <Image
+                    accessibilityLabel="命运的十字路口"
+                    source={require('../../assets/art/logo.png')}
+                    resizeMode="contain"
+                    style={{ flex: 1, height: compact ? 43 : 60 }}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="设置"
+                    style={s.icon}
+                    onPress={() => {
+                      play('paper');
+                      show('抽取设置');
+                    }}
+                  >
+                    <Art name="gear" size={28} />
+                  </Pressable>
                 </View>
-              ) : restricted ? (
-                <Button
-                  sound="open"
-                  label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
-                  action={() => update({ round: empty() })}
-                />
-              ) : (
-                <View style={s.tap}>
-                  {weather.summary ? (
-                    <Pressable accessibilityRole="button" onPress={() => show('出门天气')}>
-                      <Text style={s.hint} numberOfLines={1} adjustsFontSizeToFit>
-                        {weather.summary}
-                        {weather.tip ? ' · ' + weather.tip : ''} ›
-                      </Text>
-                    </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  style={s.pill}
+                  onPress={() => {
+                    play('paper');
+                    show('切换清单');
+                  }}
+                >
+                  <Text numberOfLines={1} style={s.pillText}>
+                    {list.name} ▾
+                  </Text>
+                </Pressable>
+              </View>
+              <Street
+                list={list}
+                options={options}
+                blocked={blocked}
+                toggle={toggle}
+                target={moving}
+              />
+            </View>
+            <View style={s.footer}>
+              {!!weather.summary && (
+                <Pressable
+                  accessibilityRole="button"
+                  style={s.weather}
+                  onPress={() => show('出门天气')}
+                >
+                  <Text style={s.hint} numberOfLines={1} adjustsFontSizeToFit>
+                    {weather.summary}
+                    {weather.tip ? ' · ' + weather.tip : ''} ›
+                  </Text>
+                </Pressable>
+              )}
+              {(pending || restricted) && !moving ? (
+                <View style={s.status}>
+                  {!moving && pending ? (
+                    <View style={s.bar}>
+                      <View style={s.fill}>
+                        <Button
+                          sound="paper"
+                          label={'待确认 · ' + pending.shop.name}
+                          action={() => reveal(true)}
+                        />
+                      </View>
+                      <Button
+                        sound="tap"
+                        label="忽略"
+                        action={() => update({ pending: undefined })}
+                      />
+                    </View>
                   ) : (
-                    <Text style={s.hint}>点路牌，跳过这条路</Text>
+                    <Button
+                      sound="open"
+                      label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
+                      action={() => update({ round: empty() })}
+                    />
                   )}
                 </View>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    play('paper');
+                    show('抽取设置');
+                  }}
+                  style={s.mode}
+                >
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={s.note}>
+                    {!bag ? '—　' : ''}
+                    {modes[list.avoid]} · {options.length} 家可选
+                    {bag ? ' · 挎包 ' + bag : '　—'}
+                  </Text>
+                </Pressable>
               )}
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  play('paper');
-                  show('抽取设置');
-                }}
-                style={s.mode}
-              >
-                <Text numberOfLines={1} adjustsFontSizeToFit style={s.note}>
-                  {modes[list.avoid]} · {options.length} 家可选
-                  {bag ? ' · 挎包 ' + bag : ''} ›
-                </Text>
-              </Pressable>
               <Button
                 primary
                 label={
@@ -382,7 +431,7 @@ export default function Home() {
                       ? '去整理清单'
                       : pending
                         ? '继续上次选择'
-                        : '✦  交给小岔！'
+                        : '交给小岔！'
                 }
                 action={() => {
                   if (moving) {
@@ -397,8 +446,23 @@ export default function Home() {
                 }}
               />
               <View style={s.nav}>
-                <Button sound="paper" label="✦  候选" action={() => show('本轮候选')} />
-                <Button label="▤  清单" action={manage} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="路口，查看候选"
+                  style={s.tab}
+                  onPress={() => {
+                    play('paper');
+                    show('本轮候选');
+                  }}
+                >
+                  <Art name="sign" size={compact ? 30 : 40} />
+                  <Text style={s.tabText}>路口</Text>
+                  <View style={s.underline} />
+                </Pressable>
+                <Pressable accessibilityRole="button" style={s.tab} onPress={manage}>
+                  <Art name="book" size={compact ? 30 : 40} />
+                  <Text style={s.tabText}>清单</Text>
+                </Pressable>
               </View>
             </View>
             {moving && (
@@ -419,220 +483,262 @@ export default function Home() {
         <View style={s.shade}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => show('')} />
           <View style={s.sheet}>
+            <Art name="paper" />
             <View style={s.bar}>
-              <Text style={s.smallTitle}>{panel}</Text>
+              <View style={s.sheetHeading}>
+                <Art
+                  name={panel === '抽取设置' ? 'gear' : panel === '最近足迹' ? 'paw' : 'book'}
+                  size={25}
+                />
+                <Text numberOfLines={1} adjustsFontSizeToFit style={s.smallTitle}>
+                  {panel}
+                </Text>
+              </View>
               <Button
                 sound="tap"
                 label={panel === '本轮候选' ? '完成' : '关闭'}
                 action={() => show('')}
               />
             </View>
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ paddingBottom: 12 }}
-            >
-              {panel === '出门天气' && (
-                <WeatherPanel
-                  key={String(offline)}
-                  offline={offline}
-                  mode={data.weather}
-                  status={weather.status}
-                  time={weather.time}
-                  toggle={(mode) => {
-                    play('tap');
-                    save({ ...data, weather: mode });
-                  }}
-                />
-              )}
-              {panel === '抽取设置' && (
-                <>
-                  <Text style={s.note}>换换口味会避开上次选的店。</Text>
-                  {modes.map((m, i) => (
-                    <Button
-                      sound="tap"
-                      key={m}
-                      label={(list.avoid === i ? '✓  ' : '') + m}
-                      action={() => {
-                        change(
-                          data.lists.map((l) => (l === list ? { ...list, avoid: i } : l)),
-                          list.id,
-                        );
-                        show('');
-                      }}
-                    />
-                  ))}
-                  <Button
-                    sound="tap"
-                    label={'极速模式 · ' + (data.fast ? '已开启' : '已关闭')}
-                    action={() => save({ ...data, fast: !data.fast })}
-                  />
-                  {(available || !!weatherEndpoint) && (
-                    <>
-                      <Button
-                        sound="tap"
-                        label={'离线模式 · ' + (data.offline ? '已开启' : '已关闭')}
-                        action={() => save({ ...data, offline: !data.offline })}
-                      />
-                      {offline && (
-                        <Text style={s.note}>
-                          {data.offline ? '天气和 AI 已暂停。' : '网络不可用。'}
-                        </Text>
-                      )}
-                    </>
-                  )}
-                  {!!weatherEndpoint && (
-                    <Button
-                      sound="paper"
-                      label={
-                        '出门天气 · ' +
-                        (data.weather
-                          ? offline
-                            ? '已暂停'
-                            : data.weather === 'auto'
-                              ? '自动定位'
-                              : data.weather.name
-                          : '已关闭') +
-                        ' ›'
-                      }
-                      action={() => show('出门天气')}
-                    />
-                  )}
-                  {available && (
-                    <>
-                      <AIButton key={String(offline)} offline={offline} />
-                      <Text style={s.note}>只向 DeepSeek 发送时段、天气和是否重抽。</Text>
-                    </>
-                  )}
-                  <SoundSettings />
-                  <Button label="重新开始本轮" action={reset} />
-                </>
-              )}
-              {panel === '切换清单' && (
-                <>
-                  {data.lists.map((l) => (
-                    <Button
-                      sound="open"
-                      key={l.id}
-                      lines={2}
-                      label={(l === list ? '✓  ' : '') + l.name}
-                      action={() => {
-                        change(data.lists, l.id);
-                        show('');
-                      }}
-                    />
-                  ))}
-                  <Button
-                    label="管理清单"
-                    action={() => {
-                      show('');
-                      manage();
+            <InsideSheet.Provider value={true}>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ paddingBottom: 12 }}
+              >
+                {panel === '出门天气' && (
+                  <WeatherPanel
+                    key={String(offline)}
+                    offline={offline}
+                    mode={data.weather}
+                    status={weather.status}
+                    time={weather.time}
+                    toggle={(mode) => {
+                      play('tap');
+                      save({ ...data, weather: mode });
                     }}
                   />
-                </>
-              )}
-              {panel === '最近足迹' && (
-                <>
-                  {pending && (
-                    <Button
-                      sound="paper"
-                      label={'补记 · ' + pending.shop.name}
-                      action={() => show('实际选了哪家')}
-                    />
-                  )}
-                  {!history.length && (
-                    <Text style={s.note}>点「好，出发！」后，足迹会留在这里。</Text>
-                  )}
-                  {history.slice(0, 10).map((h) => (
-                    <Text style={s.row} key={h.at}>
-                      {dateText(h.at)}　{h.shop.name}
-                    </Text>
-                  ))}
-                  {!!history.length && (
-                    <Button
-                      sound="block"
-                      label="撤销最近一次确认"
-                      action={() => {
-                        update({ history: history.slice(1) });
-                        show('');
-                      }}
-                    />
-                  )}
-                </>
-              )}
-              {panel === '实际选了哪家' &&
-                list.shops.map((shop) => (
-                  <Button key={shop.id} lines={2} label={shop.name} action={() => confirm(shop)} />
-                ))}
-              {panel === '这次怎么选的' && pending && (
-                <Text style={s.row}>
-                  从 {pending.count} 家候选店中等概率选出，每家概率为 1/
-                  {pending.count}
-                  。先选店，再点亮对应的路。只有确认后才会计入足迹。
-                </Text>
-              )}
-              {panel === '只剩上次那家啦' && warning && (
-                <>
-                  <Text style={s.note}>要再去一次{history[0]?.shop.name}吗？</Text>
-                  <Button label="接受重复" action={() => pick(warning, true)} />
-                  <Button label="重新开始本轮" action={reset} />
-                </>
-              )}
-              {panel === '没有可选的店啦' && (
-                <>
-                  <Text style={s.note}>可以恢复这轮跳过的店，或去清单添加新店。</Text>
-                  <Button label="恢复本轮候选" action={reset} />
-                  <Button
-                    label="编辑清单"
-                    action={() => {
-                      show('');
-                      manage();
-                    }}
-                  />
-                </>
-              )}
-              {panel === '本轮候选' && (
-                <>
-                  <Text style={s.note}>还剩 {options.length} 家 · 可连续跳过，再点恢复</Text>
-                  {list.shops
-                    .filter(
-                      (o) =>
-                        options.includes(o) ||
-                        (o.enabled &&
-                          round.skipped.includes(o.id) &&
-                          (o.road === null || !blocked.includes(o.road))),
-                    )
-                    .map((o) => {
-                      const removed = round.skipped.includes(o.id);
+                )}
+                {panel === '抽取设置' && (
+                  <>
+                    <View style={s.choices}>
+                      {modes.map((m, i) => (
+                        <Pressable
+                          key={m}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: list.avoid === i }}
+                          style={[s.choice, list.avoid === i && s.chosen]}
+                          onPress={() => {
+                            play('tap');
+                            change(
+                              data.lists.map((l) => (l === list ? { ...list, avoid: i } : l)),
+                              list.id,
+                            );
+                          }}
+                        >
+                          <Text style={[s.link, { fontSize: 17 }]}>
+                            {list.avoid === i ? '✓ ' : ''}
+                            {m}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    {(['fast', 'offline'] as const).map((key) => {
+                      if (key === 'offline' && !available && !weatherEndpoint) return null;
+                      const label = key === 'fast' ? '极速模式' : '离线模式';
                       return (
-                        <Button
-                          key={o.id}
-                          lines={2}
-                          sound={removed ? 'open' : 'block'}
-                          label={
-                            (removed ? '↶ 恢复 · ' : '') +
-                            (o.road === null ? '挎包' : list.roads[o.road]) +
-                            ' · ' +
-                            o.name +
-                            (removed ? '' : '  ×')
-                          }
-                          action={() =>
-                            update({
-                              round: {
-                                ...round,
-                                skipped: removed
-                                  ? round.skipped.filter((id) => id !== o.id)
-                                  : [...round.skipped, o.id],
-                              },
-                              pending: pending?.shop.id === o.id ? undefined : pending,
-                            })
-                          }
-                        />
+                        <View style={s.setting} key={key}>
+                          <Text style={s.link}>{label}</Text>
+                          <Switch
+                            accessibilityLabel={label}
+                            value={!!data[key]}
+                            trackColor={{ true: '#e75336', false: '#c6ab93' }}
+                            onValueChange={(value) => {
+                              play('tap');
+                              save({ ...data, [key]: value });
+                            }}
+                          />
+                        </View>
                       );
                     })}
-                  <Button label="重新开始本轮" action={reset} />
-                </>
-              )}
-            </ScrollView>
+                    {offline && <Text style={s.note}>天气和 AI 已暂停</Text>}
+                    {!!weatherEndpoint && (
+                      <Button
+                        sound="paper"
+                        label={
+                          '出门天气 · ' +
+                          (data.weather
+                            ? offline
+                              ? '已暂停'
+                              : data.weather === 'auto'
+                                ? '自动定位'
+                                : data.weather.name
+                            : '已关闭') +
+                          ' ›'
+                        }
+                        action={() => show('出门天气')}
+                      />
+                    )}
+                    {available && (
+                      <>
+                        <AIButton key={String(offline)} offline={offline} />
+                        <Text style={s.note}>只向 DeepSeek 发送时段、天气和是否重抽。</Text>
+                      </>
+                    )}
+                    <SoundSettings />
+                    <Button label="重新开始本轮" action={reset} />
+                  </>
+                )}
+                {panel === '切换清单' && (
+                  <>
+                    {data.lists.map((l) => (
+                      <Button
+                        sound="open"
+                        key={l.id}
+                        lines={2}
+                        label={(l === list ? '✓  ' : '') + l.name}
+                        action={() => {
+                          change(data.lists, l.id);
+                          show('');
+                        }}
+                      />
+                    ))}
+                    <Button
+                      label="管理清单"
+                      action={() => {
+                        show('');
+                        manage();
+                      }}
+                    />
+                  </>
+                )}
+                {panel === '最近足迹' && (
+                  <>
+                    {pending && (
+                      <Button
+                        sound="paper"
+                        label={'补记 · ' + pending.shop.name}
+                        action={() => show('实际选了哪家')}
+                      />
+                    )}
+                    {!history.length && (
+                      <Text style={s.note}>点「好，出发！」后，足迹会留在这里。</Text>
+                    )}
+                    {history.slice(0, 10).map((h) => (
+                      <Text style={s.row} key={h.at}>
+                        {dateText(h.at)}　{h.shop.name}
+                      </Text>
+                    ))}
+                    {!!history.length && (
+                      <Button
+                        sound="block"
+                        label="撤销最近一次确认"
+                        action={() => {
+                          update({ history: history.slice(1) });
+                          show('');
+                        }}
+                      />
+                    )}
+                  </>
+                )}
+                {panel === '实际选了哪家' &&
+                  list.shops.map((shop) => (
+                    <Button
+                      key={shop.id}
+                      lines={2}
+                      label={shop.name}
+                      action={() => confirm(shop)}
+                    />
+                  ))}
+                {panel === '这次怎么选的' && pending && (
+                  <Text style={s.row}>
+                    从 {pending.count} 家候选店中等概率选出，每家概率为 1/
+                    {pending.count}
+                    。先选店，再点亮对应的路。只有确认后才会计入足迹。
+                  </Text>
+                )}
+                {panel === '只剩上次那家啦' && warning && (
+                  <>
+                    <Text style={s.note}>要再去一次{history[0]?.shop.name}吗？</Text>
+                    <Button label="接受重复" action={() => pick(warning, true)} />
+                    <Button label="重新开始本轮" action={reset} />
+                  </>
+                )}
+                {panel === '没有可选的店啦' && (
+                  <>
+                    <Text style={s.note}>可以恢复这轮跳过的店，或去清单添加新店。</Text>
+                    <Button label="恢复本轮候选" action={reset} />
+                    <Button
+                      label="编辑清单"
+                      action={() => {
+                        show('');
+                        manage();
+                      }}
+                    />
+                  </>
+                )}
+                {panel === '本轮候选' && (
+                  <>
+                    <Text style={s.note}>还剩 {options.length} 家可选</Text>
+                    {list.shops
+                      .filter(
+                        (o) =>
+                          options.includes(o) ||
+                          (o.enabled &&
+                            round.skipped.includes(o.id) &&
+                            (o.road === null || !blocked.includes(o.road))),
+                      )
+                      .map((o) => {
+                        const removed = round.skipped.includes(o.id);
+                        return (
+                          <Pressable
+                            key={o.id}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: !removed }}
+                            style={[
+                              s.setting,
+                              { gap: 8, paddingVertical: 8, paddingHorizontal: 4 },
+                            ]}
+                            onPress={() => {
+                              play(removed ? 'open' : 'block');
+                              update({
+                                round: {
+                                  ...round,
+                                  skipped: removed
+                                    ? round.skipped.filter((id) => id !== o.id)
+                                    : [...round.skipped, o.id],
+                                },
+                                pending: pending?.shop.id === o.id ? undefined : pending,
+                              });
+                            }}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={[
+                                  s.link,
+                                  {
+                                    textAlign: 'left',
+                                    color: removed ? '#987b63' : ink,
+                                    textDecorationLine: removed ? 'line-through' : 'none',
+                                  },
+                                ]}
+                              >
+                                {o.name}
+                              </Text>
+                              <Text style={{ color: '#98683a', fontSize: 15 }}>
+                                {o.road === null ? '挎包' : list.roads[o.road]}
+                              </Text>
+                            </View>
+                            <Text style={[s.link, { color: removed ? '#a77c51' : coral }]}>
+                              {removed ? '恢复' : '跳过'}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    <Button label="重新开始本轮" action={reset} />
+                  </>
+                )}
+              </ScrollView>
+            </InsideSheet.Provider>
           </View>
         </View>
       </Modal>
@@ -643,7 +749,26 @@ const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#f2e8d4', alignItems: 'center' },
   frame: { width: '100%', maxWidth: 520, backgroundColor: cream, flex: 1 },
   fill: { flex: 1 },
-  head: { alignItems: 'center', paddingTop: 5, paddingBottom: 9 },
+  icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  tab: { alignItems: 'center', width: '45%', paddingBottom: 5 },
+  tabText: { fontFamily: 'Play', color: ink, fontSize: 17 },
+  underline: {
+    width: 32,
+    height: 3,
+    backgroundColor: coral,
+    borderRadius: 3,
+    transform: [{ rotate: '-2deg' }],
+  },
+  weather: { height: 28, justifyContent: 'center' },
+  status: { height: 39, justifyContent: 'center' },
+  option: {
+    borderBottomWidth: 1,
+    borderColor: '#b4814e44',
+    marginHorizontal: 6,
+    paddingVertical: 6,
+  },
+  checked: { backgroundColor: '#ffdf90aa', borderRadius: 14 },
+  head: { alignItems: 'center', paddingTop: 3, paddingBottom: 2 },
   bar: {
     width: '100%',
     flexDirection: 'row',
@@ -651,19 +776,13 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 8,
   },
-  title: {
-    fontFamily: 'Play',
-    fontSize: 30,
-    color: ink,
-    flexShrink: 1,
-    textAlign: 'center',
-  },
   smallTitle: { fontFamily: 'Play', fontSize: 25, color: ink, flexShrink: 1 },
   pill: {
+    backgroundColor: '#fff8e6ed',
     borderRadius: 30,
     borderWidth: 1.6,
     borderColor: ink,
-    minHeight: 44,
+    minHeight: 35,
     justifyContent: 'center',
     paddingHorizontal: 18,
     maxWidth: '85%',
@@ -676,19 +795,11 @@ const s = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 8,
   },
-  primary: {
-    backgroundColor: '#f35439',
-    borderRadius: 42,
-    borderBottomWidth: 5,
-    borderColor: '#b83622',
-    height: 59,
-    marginHorizontal: 14,
-    marginVertical: 4,
-  },
-  primaryText: { fontSize: 26, fontFamily: 'Play', color: '#fff9ea' },
+  primary: { flexDirection: 'row', gap: 12, height: 68, marginHorizontal: 14, paddingBottom: 6 },
+  primaryText: { fontSize: 31, fontFamily: 'Play', color: '#fff9ea' },
   link: {
     fontSize: 19,
-    fontWeight: '700',
+    fontFamily: 'Play',
     color: '#954429',
     textAlign: 'center',
   },
@@ -697,29 +808,59 @@ const s = StyleSheet.create({
   big: { fontSize: 42, color: ink, textAlign: 'center', fontFamily: 'Play' },
   footer: { paddingHorizontal: 12 },
   hint: { color: '#946043', fontSize: 17, textAlign: 'center' },
-  mode: { minHeight: 44, justifyContent: 'center' },
+  mode: { minHeight: 39, justifyContent: 'center' },
   note: { textAlign: 'center', color: '#73432c', fontSize: 18, lineHeight: 26 },
   nav: {
     flexDirection: 'row',
     justifyContent: 'space-around',
     borderTopWidth: 1,
     borderColor: '#edd7bb',
-    marginTop: 6,
+    marginTop: 7,
+    paddingTop: 4,
   },
   shade: {
-    backgroundColor: '#36180d66',
+    backgroundColor: '#3f220f80',
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 18,
   },
+  sheetHeading: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 10 },
+  choices: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginVertical: 12,
+  },
+  choice: {
+    width: '48%',
+    minHeight: 45,
+    borderWidth: 1.5,
+    borderColor: '#d7aa70',
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fffaebaa',
+  },
+  chosen: { backgroundColor: '#ffe193', borderColor: '#ae5a28', transform: [{ rotate: '-1deg' }] },
+  setting: {
+    minHeight: 49,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderColor: '#d7aa7080',
+  },
   sheet: {
     width: '100%',
     maxWidth: 430,
     maxHeight: '80%',
-    backgroundColor: cream,
-    padding: 16,
-    borderRadius: 26,
+    paddingHorizontal: 23,
+    paddingTop: 54,
+    paddingBottom: 36,
+    minHeight: 260,
   },
   row: { color: ink, fontSize: 18, lineHeight: 28, padding: 8 },
 });

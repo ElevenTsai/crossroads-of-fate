@@ -3,16 +3,36 @@ import {
   Image,
   Pressable,
   StyleSheet,
+  ScrollView,
   Text,
   View,
   Platform,
   useWindowDimensions,
 } from 'react-native';
 import { useEffect, useState } from 'react';
+import { marker } from './roads';
 import type { List, Shop } from './engine';
 export const ink = '#522c1a',
   coral = '#e84930',
   cream = '#fff7e7';
+
+const maps = [
+  null,
+  require('../assets/art/map1.png'),
+  require('../assets/art/map2.png'),
+  require('../assets/art/map3.png'),
+  require('../assets/art/town.png'),
+  require('../assets/art/map5.png'),
+];
+// Anchor at the foot of the post, on the curb rather than in the lane.
+const anchors: Record<string, [number, number, number, number]> = {
+  '↑': [50, 26, 0, -68],
+  '←': [17.5, 42, -62, 0],
+  '→': [82.5, 42, 62, 0],
+  '↓': [50, 89, 0, 68],
+  '↙': [20, 84, -48, 52],
+  '↘': [80, 84, 48, 52],
+};
 export function Street({
   list,
   options,
@@ -26,7 +46,7 @@ export function Street({
   toggle: (i: number) => void;
   target?: Shop;
 }) {
-  const narrow = useWindowDimensions().width < 375;
+  const width = Math.min(520, useWindowDimensions().width);
   const [motion] = useState(() => new Animated.Value(0));
   useEffect(() => {
     motion.setValue(0);
@@ -39,7 +59,10 @@ export function Street({
     animation.start();
     return () => animation.stop();
   }, [motion, target]);
-  const road = target?.road ?? 4;
+  const size = list.roads.length;
+  const layout = maps[size];
+  const direction = target?.road == null ? undefined : anchors[marker(size, target.road)];
+  const [height, measure] = useState(400);
   const closing = blocked.length > 0 && !target;
   const rotate = motion.interpolate({
     inputRange: [0, 0.15, 0.35, 0.55, 0.7, 1],
@@ -47,10 +70,58 @@ export function Street({
   });
   const jump = (distance: number) =>
     motion.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 0, distance] });
+  if (!layout)
+    return (
+      <View style={s.scene}>
+        <Image style={s.map} source={maps[2]} resizeMode="stretch" />
+        <ScrollView key={list.id} style={s.directory} contentContainerStyle={s.cards}>
+          {list.roads.map((name, i) => {
+            const off = blocked.includes(i);
+            return (
+              <Pressable
+                key={i}
+                accessibilityRole="button"
+                accessibilityLabel={(off ? '恢复' : '跳过') + name}
+                disabled={!!target}
+                onPress={() => toggle(i)}
+                style={[s.board, s.card, off && s.gray, target?.road === i && s.chosen]}
+              >
+                <Text numberOfLines={2} style={[s.name, { fontSize: 17 }]}>
+                  {name}
+                </Text>
+                <View style={[s.count, off && s.gray]}>
+                  <Text style={s.number}>
+                    {off ? '×' : options.filter((x) => x.road === i).length}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <Animated.Image
+          pointerEvents="none"
+          source={require('../assets/art/cat.png')}
+          resizeMode="contain"
+          style={{ height: '23%', width: '28%', transform: [{ rotate }] }}
+        />
+      </View>
+    );
   return (
-    <View style={s.scene}>
-      <Image style={s.map} source={require('../assets/art/map.png')} resizeMode="stretch" />
+    <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout.height)}>
+      {size !== 4 && <Image style={s.map} source={layout} resizeMode="stretch" />}
       {list.roads.map((name, i) => {
+        const arrow = marker(size, i);
+        const [x, y] = anchors[arrow];
+        const side = arrow === '←' || arrow === '→';
+        const foot = side
+          ? ({ 5: 37, 3: 42, 2: 27, 4: 43 }[size] ?? y)
+          : arrow === '↑'
+            ? 28
+            : arrow === '↓'
+              ? 94
+              : y;
+        const h = Math.min(width * 0.25, height * 0.26);
+        const flip = arrow === '→' || arrow === '↘';
         const off = blocked.includes(i);
         const count = options.filter((x) => x.road === i).length;
         return (
@@ -60,14 +131,31 @@ export function Street({
             accessibilityLabel={(off ? '恢复' : '跳过') + name}
             disabled={!!target}
             onPress={() => toggle(i)}
-            style={({ pressed }) => [s.sign, [s.n, s.w, s.e, s.s][i], pressed && { opacity: 0.75 }]}
+            style={({ pressed }) => [
+              s.sign,
+              { left: x - 16.5 + '%', height: h, top: Math.max(0, (height * foot) / 100 - h) },
+              pressed && { opacity: 0.75 },
+            ]}
           >
-            <View style={s.stick} />
-            <View style={[s.board, off && s.gray]}>
+            <Image
+              source={require('../assets/art/wood.png')}
+              resizeMode="stretch"
+              style={[s.map, flip && { transform: [{ scaleX: -1 }] }, off && { opacity: 0.7 }]}
+            />
+            <View style={[s.lettering, flip ? { right: '16%' } : { left: '16%' }]}>
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                style={[s.name, narrow && { fontSize: 16 }]}
+                style={[
+                  s.name,
+                  {
+                    fontSize: Math.max(
+                      12,
+                      Math.min(22, h * 0.28, (width * 0.253 - 25) / Array.from(name).length),
+                    ),
+                  },
+                  off && { textDecorationLine: 'line-through' },
+                ]}
               >
                 {name}
               </Text>
@@ -90,8 +178,8 @@ export function Street({
           closing && { width: '34%' },
           {
             transform: [
-              { translateX: jump([0, -62, 62, 0, 0][road]) },
-              { translateY: jump([-68, 0, 0, 68, -12][road]) },
+              { translateX: jump(direction?.[2] ?? 0) },
+              { translateY: jump(direction?.[3] ?? -12) },
               { rotate },
             ],
           },
@@ -110,11 +198,11 @@ export function Street({
 const s = StyleSheet.create({
   scene: { flex: 1, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   map: { width: '100%', height: '100%', position: 'absolute' },
-  cat: { width: '31%', height: '31%', alignItems: 'center', justifyContent: 'center' },
+  cat: { width: '31%', height: '33%', alignItems: 'center', justifyContent: 'center' },
   question: {
     position: 'absolute',
     right: '5%',
-    top: '-11%',
+    top: '-4%',
     fontSize: 30,
     fontWeight: '900',
     color: ink,
@@ -122,24 +210,29 @@ const s = StyleSheet.create({
   },
   sign: {
     position: 'absolute',
-    width: '31%',
-    height: 64,
+    width: '33%',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  n: { top: '11%' },
-  w: { left: '2%', top: '44%' },
-  e: { right: '2%', top: '44%' },
-  s: { bottom: '10%' },
-  stick: {
+  directory: {
+    flexGrow: 0,
+    width: '96%',
+    maxHeight: '75%',
+    backgroundColor: '#fff7e7ed',
+    borderRadius: 20,
+  },
+  cards: { flexDirection: 'row', flexWrap: 'wrap', padding: 10, gap: 8, justifyContent: 'center' },
+  card: { width: '48%', minHeight: 56, paddingHorizontal: 7, justifyContent: 'space-between' },
+  chosen: { backgroundColor: '#ffc365', borderColor: coral },
+  lettering: {
     position: 'absolute',
-    bottom: -9,
-    width: 11,
-    height: 35,
-    backgroundColor: '#be7941',
-    borderColor: '#844c2e',
-    borderWidth: 2,
-    borderRadius: 4,
+    top: '24%',
+    width: '77%',
+    height: '40%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
   },
   board: {
     flexDirection: 'row',
@@ -169,7 +262,7 @@ const s = StyleSheet.create({
   gray: { backgroundColor: '#c6bfb2', borderColor: '#85796c' },
   barrier: {
     position: 'absolute',
-    bottom: -9,
+    bottom: 1,
     backgroundColor: '#ffcb45',
     borderColor: ink,
     borderWidth: 1.5,
