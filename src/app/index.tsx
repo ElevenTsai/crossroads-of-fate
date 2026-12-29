@@ -255,9 +255,14 @@ export default function Home() {
   const theme = data.theme ?? defaultTheme;
   const night = previewNight ?? themeNight(now, theme, weather.daylight);
   const sceneWeather = preview?.kind ?? weather.kind;
+  const options = pool(list, history, round);
   const fortune = useFortune(
-    !offline && data.ai && (visible || moving) ? pending : undefined,
+    !offline && !!data.ai,
+    options,
+    now,
+    weather.loading,
     weather.kind,
+    visible || moving ? pending : undefined,
   );
   const [warning, warn] = useState<Round>();
   const [reduce, setReduce] = useState(false);
@@ -291,7 +296,6 @@ export default function Home() {
     }, 1400);
     return () => clearTimeout(timer);
   }, [moving]);
-  const options = pool(list, history, round);
   const blocked = round.blocked;
   const skipped = list.shops.filter(
     (o) =>

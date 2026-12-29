@@ -29,109 +29,213 @@ const periods = {
   evening: '晚上',
   night: '深夜',
 };
-function createFortune({ key, request = fetch, now = Date.now } = {}) {
+function parseContext(context) {
+  if (typeof context !== 'string') return;
+  const match = /^(morning|noon|afternoon|evening|night)-(first|again)(?::([a-z]+))?$/.exec(
+    context,
+  );
+  if (!match || (match[3] && !Object.hasOwn(labels, match[3]))) return;
+  const [, period, draw, weather] = match;
+  return { period, draw, weather, group: period + ':' + (weather || '') };
+}
+
+function valid(line, weather) {
+  return (
+    typeof line === 'string' &&
+    /^[\u4e00-\u9fff，、～。！：；“”「」？~]{5,78}[！。？~～]$/.test(line) &&
+    !/安全|过敏|营业|保证|打折|免费|价格|元钱|块钱|预算|优惠|本店|必有|减脂|降糖/.test(line) &&
+    (weather || !/雨|晴|雪|雾|阴天|多云/.test(line))
+  );
+}
+
+function prompt({ period, draw, weather }, kinds, batch) {
+  const scene =
+    '你是小猫小岔，正和熟悉的饭搭子一起挑吃的。用轻快、亲切的口语对朋友说话，像凑过来分享一个好吃的小发现。现在是' +
+    periods[period] +
+    (weather
+      ? '，当前天气为' + labels[weather] + '，可以用食物的温度或口感呼应天气，不播报天气'
+      : '，不要提天气') +
+    '。建议具体的配菜或口味，挑一个让人嘴馋的小细节，比如第一口的香气、口感或分享的乐趣。未知类别只给同事一起点菜的小窍门，不猜菜系。' +
+    '俏皮一点，别刻意卖萌，不用喵作口头禅，不叫宝宝，不说教，不假装知道菜单。每条一到两句自然中文，不要标题、表情、数字、店名、报价、健康建议或自我介绍。';
+  if (!batch)
+    return (
+      scene +
+      '餐饮类型是' +
+      dishes[kinds[0]] +
+      (draw === 'again' ? '，朋友刚重抽，陪朋友期待新口味，别假定换了店' : '') +
+      '。只输出一条三十到五十字的建议。'
+    );
+  return (
+    scene +
+    '每类给两条不同搭配，初次和重抽都适用，每条二十到三十五字。只返回 JSON 对象，英文键对应两条建议的字符串数组。类别映射：' +
+    JSON.stringify(Object.fromEntries(kinds.map((k) => [k, dishes[k]])))
+  );
+}
+
+function createFortune({
+  wait = require('node:timers/promises').setTimeout,
+  key,
+  request = fetch,
+  now = Date.now,
+  report = () => {},
+} = {}) {
   const cache = new Map();
   const pending = new Map();
   let day = '',
     count = 0,
-    last = -Infinity;
-  return async function fortune(context, dish = 'other') {
-    if (typeof dish !== 'string' || !Object.hasOwn(dishes, dish)) return;
-    const [base, weather, ...extra] = typeof context === 'string' ? context.split(':') : [];
-    if (extra.length || (weather !== undefined && !Object.hasOwn(labels, weather))) return;
-    if (
-      !key ||
-      typeof context !== 'string' ||
-      !/^(morning|noon|afternoon|evening|night)-(first|again)$/.test(base)
-    )
-      return;
-    const cacheKey = context + '|' + dish;
-    if (pending.has(cacheKey)) return pending.get(cacheKey);
-    const task = generate(cacheKey, base, weather, dish).finally(() => pending.delete(cacheKey));
-    pending.set(cacheKey, task);
-    return task;
-  };
-  async function generate(cacheKey, base, weather, dish) {
-    const time = now();
-    const today = new Date(time).toISOString().slice(0, 10);
+    batches = 0,
+    last = -Infinity,
+    lastWasBatch = false;
+  const batchKey = (ctx, dish) => ctx.group + '|' + dish;
+
+  function read(id) {
+    const saved = cache.get(id);
+    if (saved && saved.expires > now()) return saved;
+    cache.delete(id);
+  }
+
+  async function generate(ctx, kinds, batch) {
+    const start = now();
+    const today = new Date(start).toISOString().slice(0, 10);
     if (day !== today) {
       day = today;
-      count = 0;
-      cache.clear();
+      count = batches = 0;
     }
-    const saved = cache.get(cacheKey);
-    if (saved && time - saved.time < 30000) return saved.line;
-    if (count >= 50 || time - last < 2000) return;
+    if (count >= 50 || start - last < 2000 || (batch && batches >= 12)) return;
     count++;
-    last = time;
-    const [period, kind] = base.split('-');
-    const response = await request('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      signal: AbortSignal.timeout(4000),
-      headers: {
-        Authorization: 'Bearer ' + key,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'deepseek-flash',
-        thinking: { type: 'disabled' },
-        max_tokens: 140,
-        messages: [
-          {
-            role: 'user',
-            content:
-              '你是小猫小岔，正和熟悉的饭搭子一起挑吃的。用轻快、亲切的口语对朋友说话，像凑过来分享一个好吃的小发现。现在是' +
-              periods[period] +
-              (kind === 'again'
-                ? '，朋友刚重新抽了一次，陪朋友期待新口味，别催促，也别假定是新店'
-                : '') +
-              (weather
-                ? '，当前天气为' + labels[weather] + '，可以用食物的温度或口感呼应天气，不播报天气'
-                : '，不要提天气') +
-              (dish === 'other'
-                ? '。不知道餐厅类型，给一个和同事一起点菜的小窍门，不猜菜系'
-                : '。抽到的餐饮类型是' +
-                  dishes[dish] +
-                  '，请给一个贴合这种食物的点餐搭配，提到具体的配菜或口味') +
-              '。语气像邀请，给朋友留点选择。挑一个让人嘴馋的小细节来写，可以是第一口的香气、声音、口感，或和朋友分享的乐趣。' +
-              '俏皮一点，别刻意卖萌，不用喵作口头禅，不堆叠语气词，不叫宝宝，不说教。' +
-              '不假装知道菜单。只输出一到两句自然中文，共三十到五十字。不要标题、表情、数字、店名、报价、健康建议、套话或自我介绍。',
-          },
-        ],
-      }),
-    });
-    if (!response.ok) return;
-    const line = (await response.json()).choices?.[0]?.message?.content?.trim();
+    if (batch) batches++;
+    last = start;
+    lastWasBatch = batch;
+    let ok = false;
+    try {
+      const response = await request('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        signal: AbortSignal.timeout(batch ? 12000 : 4000),
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'deepseek-flash',
+          thinking: { type: 'disabled' },
+          max_tokens: batch ? kinds.length * 140 : 140,
+          messages: [{ role: 'user', content: prompt(ctx, kinds, batch) }],
+        }),
+      });
+      if (!response.ok) return;
+      const text = (await response.json()).choices?.[0]?.message?.content;
+      if (typeof text !== 'string') return;
+      if (!batch) {
+        const line = text.trim();
+        if (valid(line, ctx.weather)) {
+          ok = true;
+          return line;
+        }
+        return;
+      }
+      let data;
+      try {
+        data = JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
+      } catch {
+        return;
+      }
+      for (const kind of kinds) {
+        if (!Array.isArray(data?.[kind])) continue;
+        const lines = [...new Set(data[kind].filter((line) => valid(line, ctx.weather)))].slice(
+          0,
+          2,
+        );
+        if (!lines.length) continue;
+        cache.set(batchKey(ctx, kind), { lines, next: 0, expires: now() + 1800000 });
+        ok = true;
+      }
+    } finally {
+      report({ mode: batch ? 'batch' : 'draw', ms: now() - start, ok });
+    }
+  }
+
+  async function prepare(context, kinds) {
+    const ctx = parseContext(context);
     if (
-      typeof line !== 'string' ||
-      !/^[\u4e00-\u9fff，、～。！：；“”「」？~]{5,78}[！。？~～]$/.test(line) ||
-      /安全|过敏|营业|保证|打折|免费|价格|元钱|块钱|预算|优惠|本店|必有|减脂|降糖/.test(line) ||
-      (!weather && /雨|晴|雪|雾|阴天|多云/.test(line))
+      !key ||
+      !ctx ||
+      !Array.isArray(kinds) ||
+      !kinds.length ||
+      kinds.length > 3 ||
+      !kinds.every((k) => typeof k === 'string' && Object.hasOwn(dishes, k))
     )
       return;
-    cache.set(cacheKey, { line, time });
-    return line;
+    const keys = [...new Set(kinds)];
+    const missing = keys.filter((k) => !read(batchKey(ctx, k)) && !pending.has(batchKey(ctx, k)));
+    if (missing.length) {
+      const task = generate(ctx, missing, true).finally(() => {
+        for (const k of missing) pending.delete(batchKey(ctx, k));
+      });
+      for (const k of missing) pending.set(batchKey(ctx, k), task);
+    }
+    await Promise.all(keys.map((k) => pending.get(batchKey(ctx, k))));
+    const result = {};
+    for (const k of keys) {
+      const saved = read(batchKey(ctx, k));
+      if (saved) {
+        const offset = saved.next % saved.lines.length;
+        result[k] = {
+          lines: saved.lines.slice(offset).concat(saved.lines.slice(0, offset)),
+          ttl: saved.expires - now(),
+        };
+      }
+    }
+    return result;
   }
+
+  async function fortune(context, dish = 'other') {
+    const ctx = parseContext(context);
+    if (!key || !ctx || typeof dish !== 'string' || !Object.hasOwn(dishes, dish)) return;
+    const id = batchKey(ctx, dish);
+    const single = context + '|' + dish;
+    if (pending.has(single)) return pending.get(single);
+    const saved = read(single);
+    if (saved) return saved.line;
+    const task = (async () => {
+      const started = now();
+      if (pending.has(id)) await pending.get(id).catch(() => {});
+      const prepared = read(id);
+      if (prepared) return prepared.lines[prepared.next++ % prepared.lines.length];
+      // Avoid starting another paid request after the phone has given up.
+      if (now() - started >= 5000) return;
+      // A speculative batch should not consume the next real draw's slot.
+      const remaining = last + 2000 - now();
+      if (lastWasBatch && remaining > 0) await wait(remaining);
+      const line = await generate(ctx, [dish], false);
+      if (line) cache.set(single, { line, expires: now() + 30000 });
+      return line;
+    })().finally(() => pending.delete(single));
+    pending.set(single, task);
+    return task;
+  }
+  return Object.assign(fortune, { prepare });
 }
+
 function handler() {
   const key = readKey();
-  const fortune = createFortune({ key });
+  const fortune = createFortune({
+    key,
+    report: (metric) => console.info('[fortune]', JSON.stringify(metric)),
+  });
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method === 'HEAD') return res.writeHead(key ? 204 : 503).end();
-    if (req.method !== 'POST') {
-      res.writeHead(405).end();
-      return;
-    }
-    const line = await fortune(
-      req.headers['x-crossroads-context'],
-      req.headers['x-meal-kind'],
-    ).catch(() => undefined);
-    if (!line) {
-      res.writeHead(204).end();
-      return;
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ line }));
+    if (req.method !== 'POST') return res.writeHead(405).end();
+    const context = req.headers['x-crossroads-context'];
+    const kinds = req.headers['x-meal-kinds'];
+    const payload =
+      kinds !== undefined
+        ? await fortune
+            .prepare(context, kinds.split(','))
+            .then((items) => items && { items })
+            .catch(() => undefined)
+        : await fortune(context, req.headers['x-meal-kind'])
+            .then((line) => line && { line })
+            .catch(() => undefined);
+    if (!payload) return res.writeHead(204).end();
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(payload));
   };
 }
 module.exports = { handler, createFortune };

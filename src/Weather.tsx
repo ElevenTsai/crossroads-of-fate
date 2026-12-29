@@ -144,6 +144,7 @@ export function useWeather(now: number, mode?: WeatherMode) {
   const time = current ? new Date(current.at) : null;
   return {
     summary,
+    loading: !!mode && !!weatherEndpoint && state === loading,
     tip,
     kind: current?.kind,
     daylight: current,
