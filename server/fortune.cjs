@@ -8,6 +8,20 @@ function readKey() {
   if (file) return parseEnv(readFileSync(file, 'utf8')).DEEPSEEK_API_KEY;
 }
 
+const dishes = {
+  beefnoodles: '牛肉面',
+  noodles: '面或粉',
+  hotpot: '烫煮类',
+  salad: '轻食',
+  roast: '烧腊',
+  bowl: '盖饭',
+  fastfood: '西式快餐',
+  buffet: '自选菜',
+  dumpling: '饺子或馄饨',
+  sushi: '寿司',
+  stirfry: '家常小炒',
+  other: '未知',
+};
 const periods = {
   morning: '早上',
   noon: '中午',
@@ -17,10 +31,12 @@ const periods = {
 };
 function createFortune({ key, request = fetch, now = Date.now } = {}) {
   const cache = new Map();
+  const pending = new Map();
   let day = '',
     count = 0,
     last = -Infinity;
-  return async function fortune(context) {
+  return async function fortune(context, dish = 'other') {
+    if (typeof dish !== 'string' || !Object.hasOwn(dishes, dish)) return;
     const [base, weather, ...extra] = typeof context === 'string' ? context.split(':') : [];
     if (extra.length || (weather !== undefined && !Object.hasOwn(labels, weather))) return;
     if (
@@ -29,6 +45,13 @@ function createFortune({ key, request = fetch, now = Date.now } = {}) {
       !/^(morning|noon|afternoon|evening|night)-(first|again)$/.test(base)
     )
       return;
+    const cacheKey = context + '|' + dish;
+    if (pending.has(cacheKey)) return pending.get(cacheKey);
+    const task = generate(cacheKey, base, weather, dish).finally(() => pending.delete(cacheKey));
+    pending.set(cacheKey, task);
+    return task;
+  };
+  async function generate(cacheKey, base, weather, dish) {
     const time = now();
     const today = new Date(time).toISOString().slice(0, 10);
     if (day !== today) {
@@ -36,7 +59,7 @@ function createFortune({ key, request = fetch, now = Date.now } = {}) {
       count = 0;
       cache.clear();
     }
-    const saved = cache.get(context);
+    const saved = cache.get(cacheKey);
     if (saved && time - saved.time < 30000) return saved.line;
     if (count >= 50 || time - last < 2000) return;
     count++;
@@ -52,18 +75,21 @@ function createFortune({ key, request = fetch, now = Date.now } = {}) {
       body: JSON.stringify({
         model: 'deepseek-flash',
         thinking: { type: 'disabled' },
-        max_tokens: 64,
+        max_tokens: 140,
         messages: [
           {
             role: 'user',
             content:
-              '你是爱吃饭的小猫小岔。现在是' +
+              '你是陪同事吃饭的小猫小岔，像熟悉的饭搭子一样说话。现在是' +
               periods[period] +
-              (kind === 'again' ? '，主人换了一家店' : '，刚抽好了吃饭的去处') +
-              (weather
-                ? '，当前天气为' + labels[weather] + '，自然地结合这一条天气信息，不预测之后的天气'
-                : '，不要提及天气') +
-              '。用猫咪的口吻俏皮地招呼主人出发，结合当前情境。只输出一句十二到十八个汉字，结尾带感叹号。不提具体店名、菜品、路况、价格、营业或健康。',
+              (kind === 'again' ? '，刚换了家店' : '') +
+              (weather ? '，当前天气为' + labels[weather] + '，自然地呼应天气' : '，不要提天气') +
+              (dish === 'other'
+                ? '。不知道餐厅类型，给一个和同事一起点菜的小窍门，不猜菜系'
+                : '。抽到的餐饮类型是' +
+                  dishes[dish] +
+                  '，请给一个贴合这种食物的点餐搭配，提到具体的配菜或口味') +
+              '。用建议语气，不假装知道菜单。只输出一到两句自然中文，共三十到五十字。不要标题、表情、数字、店名、报价、健康建议、套话或自我介绍。',
           },
         ],
       }),
@@ -72,14 +98,14 @@ function createFortune({ key, request = fetch, now = Date.now } = {}) {
     const line = (await response.json()).choices?.[0]?.message?.content?.trim();
     if (
       typeof line !== 'string' ||
-      !/^[\u4e00-\u9fff，、～]{5,24}[！。~～]$/.test(line) ||
-      /安全|过敏|营业|保证|打折|免费|价格|元钱/.test(line) ||
+      !/^[\u4e00-\u9fff，、～。！：；“”「」？~]{5,78}[！。？~～]$/.test(line) ||
+      /安全|过敏|营业|保证|打折|免费|价格|元钱|块钱|预算|优惠|本店|必有|减脂|降糖/.test(line) ||
       (!weather && /雨|晴|雪|雾|阴天|多云/.test(line))
     )
       return;
-    cache.set(context, { line, time });
+    cache.set(cacheKey, { line, time });
     return line;
-  };
+  }
 }
 function handler() {
   const key = readKey();
@@ -91,7 +117,10 @@ function handler() {
       res.writeHead(405).end();
       return;
     }
-    const line = await fortune(req.headers['x-crossroads-context']).catch(() => undefined);
+    const line = await fortune(
+      req.headers['x-crossroads-context'],
+      req.headers['x-meal-kind'],
+    ).catch(() => undefined);
     if (!line) {
       res.writeHead(204).end();
       return;

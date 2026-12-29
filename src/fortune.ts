@@ -1,3 +1,4 @@
+import { meal } from './meal';
 import Constants from 'expo-constants';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Platform } from 'react-native';
@@ -23,7 +24,7 @@ export async function checkAI(signal: AbortSignal) {
 export function useFortune(pick?: Picked, weather?: string) {
   // Snapshot once per draw. A weather refresh must not start a second paid request.
   const weatherSuffix = useEffectEvent(() => (weather ? ':' + weather : ''));
-  const [answer, setAnswer] = useState<{ pick: Picked; line: string }>();
+  const [answer, setAnswer] = useState<{ pick: Picked; line?: string }>();
   useEffect(() => {
     if (!pick || !endpoint) return;
     const hour = new Date(pick.at).getHours();
@@ -39,11 +40,13 @@ export function useFortune(pick?: Picked, weather?: string) {
               : hour < 22
                 ? 'evening'
                 : 'night';
+    let cancelled = false;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1500);
+    const timeout = setTimeout(() => controller.abort(), 5000);
     fetch(endpoint, {
       method: 'POST',
       headers: {
+        'X-Meal-Kind': meal(pick.shop.name).kind,
         'X-Crossroads-Context': period + (pick.again ? '-again' : '-first') + weatherSuffix(),
       },
       signal: controller.signal,
@@ -51,16 +54,21 @@ export function useFortune(pick?: Picked, weather?: string) {
       .then(async (response) =>
         response.status === 200 ? (await response.json()).line : undefined,
       )
+      .catch(() => undefined)
       .then((line) => {
-        if (!controller.signal.aborted && typeof line === 'string' && line.length <= 25)
-          setAnswer({ pick, line });
+        if (!cancelled)
+          setAnswer({
+            pick,
+            line: typeof line === 'string' && line.length <= 79 ? line : undefined,
+          });
       })
-      .catch(() => {})
       .finally(() => clearTimeout(timeout));
     return () => {
+      cancelled = true;
       clearTimeout(timeout);
       controller.abort();
     };
   }, [pick]);
-  return pick && answer?.pick === pick ? answer.line : undefined;
+  if (!pick || !endpoint) return;
+  return answer?.pick === pick ? answer : { pick, line: '', loading: true };
 }

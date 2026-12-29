@@ -1,3 +1,4 @@
+import { meal, nextMeal } from '../meal';
 import { AppSwitch } from '../AppSwitch';
 import { Art, PaperFrame } from '../Art';
 import { useNetworkState } from 'expo-network';
@@ -203,7 +204,24 @@ export default function Home() {
   ).length;
   const restricted = !!(blocked.length || round.skipped.length);
   const bag = options.filter((o) => o.road === null).length;
-  const previous = history.find((h) => h.shop.id === pending?.shop.id);
+  const followUp = pending ? nextMeal(pending.shop.name, history[0]?.shop.name) : '';
+  const weatherText = offline
+    ? '离线中'
+    : !data.weather
+      ? '选择天气地点'
+      : weather.summary
+        ? [weather.summary, weather.tip].filter(Boolean).join(' · ')
+        : weather.status;
+  const aiText =
+    offline || !available
+      ? '本地建议'
+      : !data.ai
+        ? '开启 AI 建议'
+        : fortune?.line
+          ? 'AI 建议'
+          : fortune && 'loading' in fortune
+            ? 'AI 正在想…'
+            : 'AI 暂不可用';
   const manage = () => {
     play('paper');
     router.push('/lists');
@@ -295,35 +313,61 @@ export default function Home() {
               <Text style={s.smallTitle}>小岔选好啦！</Text>
               <Button sound="paper" label="详情" action={() => show('这次怎么选的')} />
             </View>
-            <Image
-              style={{
-                width: '100%',
-                height: Math.min(width, 520) * 1.09,
-                flexShrink: 1,
-              }}
-              resizeMode="cover"
-              source={require('../../assets/arrival.png')}
-            />
-            <View
-              style={[s.result, !compact && { flexGrow: 1, justifyContent: 'center', gap: 12 }]}
-            >
-              <Text numberOfLines={1} style={s.red}>
-                {pending.roadName ? '—  往' + pending.roadName + '走  —' : '—  今天就选它  —'}
-              </Text>
-              <Text
-                adjustsFontSizeToFit
-                numberOfLines={2}
-                style={[s.big, compact && { fontSize: 32 }]}
+            <ScrollView key={pending.at} style={s.fill} contentContainerStyle={{ flexGrow: 1 }}>
+              <Image
+                style={{
+                  width: '100%',
+                  height: Math.min(width, 520) * (compact ? 0.5 : 0.83),
+                }}
+                resizeMode="cover"
+                source={require('../../assets/arrival.png')}
+              />
+              <View
+                style={[s.result, !compact && { flexGrow: 1, justifyContent: 'center', gap: 12 }]}
               >
-                {pending.shop.name}
-              </Text>
-              <Text style={s.note}>
-                {fortune
-                  ? 'AI · ' + fortune
-                  : previous
-                    ? '上次选它是 ' + dateText(previous.at)
-                    : '小岔第一次带你来这里'}
-              </Text>
+                <Text numberOfLines={1} style={s.red}>
+                  {pending.roadName ? '—  往' + pending.roadName + '走  —' : '—  今天就选它  —'}
+                </Text>
+                <Text
+                  adjustsFontSizeToFit
+                  numberOfLines={2}
+                  style={[s.big, compact && { fontSize: 32 }]}
+                >
+                  {pending.shop.name}
+                </Text>
+                <View style={s.mealCard}>
+                  <View style={s.adviceHeader}>
+                    <Art name="paw" size={19} />
+                    <Text style={s.adviceTitle}>小岔的点餐签</Text>
+                    {available ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        hitSlop={6}
+                        onPress={() => show('抽取设置')}
+                      >
+                        <Text style={s.adviceLink}>{aiText} ›</Text>
+                      </Pressable>
+                    ) : (
+                      <Text style={s.adviceLink}>{aiText}</Text>
+                    )}
+                  </View>
+                  {!!weatherEndpoint && (
+                    <Pressable
+                      accessibilityRole="button"
+                      style={s.weatherLink}
+                      onPress={() => show(offline ? '抽取设置' : '出门天气')}
+                    >
+                      <Text style={s.adviceLink}>{weatherText} ›</Text>
+                    </Pressable>
+                  )}
+                  <Text style={s.advice} accessibilityLiveRegion="polite">
+                    {fortune?.line || meal(pending.shop.name).tip}
+                  </Text>
+                  {!!followUp && <Text style={s.followUp}>{followUp}</Text>}
+                </View>
+              </View>
+            </ScrollView>
+            <View style={{ paddingHorizontal: 16 }}>
               <Button primary label="好，出发！" action={() => confirm(pending.shop)} />
               <View style={s.bar}>
                 <Button
@@ -846,7 +890,28 @@ const s = StyleSheet.create({
     color: '#954429',
     textAlign: 'center',
   },
-  result: { paddingHorizontal: 20, paddingVertical: 12, gap: 7 },
+  result: { paddingHorizontal: 16, paddingVertical: 8, gap: 6 },
+  mealCard: {
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: '#dca96c',
+    borderRadius: 19,
+    backgroundColor: '#fffae9e6',
+    gap: 6,
+  },
+  adviceHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  adviceTitle: { fontFamily: 'Play', fontSize: 19, color: ink, flex: 1 },
+  adviceLink: { fontSize: 16, fontWeight: '600', color: '#9e4524' },
+  advice: { fontSize: 17, lineHeight: 24, color: ink },
+  followUp: { fontSize: 16, lineHeight: 22, color: '#785037' },
+  weatherLink: {
+    borderBottomWidth: 1,
+    borderColor: '#e8ca9c',
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingVertical: 6,
+  },
   red: { fontFamily: 'Play', fontSize: 21, textAlign: 'center', color: coral },
   big: { fontSize: 42, color: ink, textAlign: 'center', fontFamily: 'Play' },
   footer: { paddingHorizontal: 12 },
