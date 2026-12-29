@@ -17,6 +17,9 @@ import type { List, Shop } from './engine';
 type Props = {
   lists: List[];
   activeId: string;
+  blocked: number[];
+  available: number;
+  onToggleRoad: (index: number) => void;
   onChange: (lists: List[], activeId: string, origins?: (number | null)[]) => void;
   onClose: () => void;
 };
@@ -251,7 +254,7 @@ function ListEditor({
                     setRoads(roads.filter((_, i) => i !== index));
                   }}
                 >
-                  <Text style={s.danger}>－</Text>
+                  <Text style={s.danger}>移除</Text>
                 </Pressable>
               )}
             </View>
@@ -371,7 +374,15 @@ function ShopEditor({
   );
 }
 
-export default function Lists({ lists, activeId, onChange, onClose }: Props) {
+export default function Lists({
+  lists,
+  activeId,
+  blocked,
+  available,
+  onToggleRoad,
+  onChange,
+  onClose,
+}: Props) {
   const { play } = useSound();
   const [editor, setEditor] = useState<Editor | null>(null);
   const list = lists.find((item) => item.id === activeId) ?? lists[0];
@@ -429,9 +440,29 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
                 </Pressable>
               </View>
               <Text style={s.note}>
-                共 {list.shops.length} 家 · {list.shops.filter((shop) => shop.enabled).length}{' '}
-                家启用
+                共 {list.shops.length} 家 · 本轮 {available} 家可选
               </Text>
+              <Text style={s.roadTitle}>路牌开关 · 仅本轮生效</Text>
+              <View style={s.wrap}>
+                {list.roads.map((name, index) => {
+                  const open = !blocked.includes(index);
+                  return (
+                    <View key={index} style={s.roadToggle}>
+                      <Text style={[s.chipText, s.fill, !open && s.paused]}>
+                        {marker(list.roads.length, index)} {name}
+                      </Text>
+                      <AppSwitch
+                        accessibilityLabel={'本轮启用路牌' + name}
+                        value={open}
+                        onValueChange={(enabled) => {
+                          play(enabled ? 'open' : 'block');
+                          onToggleRoad(index);
+                        }}
+                      />
+                    </View>
+                  );
+                })}
+              </View>
             </View>
             <Action sound="paper" label="＋ 添加店铺" onPress={() => setEditor({ kind: 'shop' })} />
             {list.shops.length ? (
@@ -452,7 +483,11 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
                         {shop.road === null
                           ? '小岔的挎包'
                           : marker(list.roads.length, shop.road) + ' ' + list.roads[shop.road]}
-                        {!shop.enabled && ' · 已停用'}
+                        {!shop.enabled
+                          ? ' · 已停用'
+                          : shop.road !== null && blocked.includes(shop.road)
+                            ? ' · 本轮跳过'
+                            : ''}
                       </Text>
                     </Pressable>
                     <AppSwitch
@@ -563,6 +598,20 @@ const s = StyleSheet.create({
   },
   batch: { height: 145, textAlignVertical: 'top', lineHeight: 24 },
   minus: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  roadTitle: { color: ink, fontSize: 16, marginTop: 12, marginBottom: 8 },
+  roadToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexBasis: 152,
+    flexGrow: 1,
+    minHeight: 46,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    gap: 4,
+    backgroundColor: '#fffaf0ca',
+    borderRadius: 14,
+  },
+  paused: { color: muted },
   roadField: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   arrow: { color: muted, fontSize: 23, width: 27, textAlign: 'center' },
 });

@@ -240,7 +240,7 @@ const buzz = () => {
 export default function Home() {
   const { play } = useSound();
   const chime = useEffectEvent(() => play('reveal'));
-  const { data, list, change, save, journal, update } = useGame();
+  const { data, list, change, save, journal, update, toggleRoad } = useGame();
   const { round, history, pending } = journal;
   const [panel, show] = useState('');
   const [visible, reveal] = useState(false);
@@ -325,13 +325,7 @@ export default function Home() {
   function toggle(i: number) {
     play(blocked.includes(i) ? 'open' : 'block');
     buzz();
-    update({
-      pending: pending?.shop.road === i ? undefined : pending,
-      round: {
-        ...round,
-        blocked: blocked.includes(i) ? blocked.filter((n) => n !== i) : [...blocked, i],
-      },
-    });
+    toggleRoad(i);
   }
   function pick(next: Round, accepted = false) {
     const choices = pool(list, history, next);

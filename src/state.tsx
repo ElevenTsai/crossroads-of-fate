@@ -78,6 +78,17 @@ export function useGame() {
   function update(patch: Partial<Journal>) {
     save({ ...data, journals: { ...data.journals, [list.id]: { ...journal, ...patch } } });
   }
+  function toggleRoad(index: number) {
+    const { round, pending } = journal;
+    const closed = round.blocked.includes(index);
+    update({
+      round: {
+        ...round,
+        blocked: closed ? round.blocked.filter((n) => n !== index) : [...round.blocked, index],
+      },
+      pending: !closed && pending?.shop.road === index ? undefined : pending,
+    });
+  }
   function change(lists: List[], activeId: string, origins?: (number | null)[]) {
     const journals = { ...data.journals };
     const current = journals[activeId];
@@ -104,5 +115,5 @@ export function useGame() {
     }
     save({ ...data, lists, activeId, journals });
   }
-  return { data, save, list, journal, update, change };
+  return { data, save, list, journal, update, change, toggleRoad };
 }
