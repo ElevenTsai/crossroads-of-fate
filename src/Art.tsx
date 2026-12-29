@@ -5,7 +5,6 @@ const art = {
   paint: require('../assets/art/paint.png'),
   grain: require('../assets/art/grain.png'),
   paper: require('../assets/art/paper.png'),
-  town: require('../assets/art/town.png'),
   sign: require('../assets/art/sign.png'),
   book: require('../assets/art/book.png'),
   paw: require('../assets/art/paw.png'),

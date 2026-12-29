@@ -7,7 +7,6 @@ import {
   Text,
   View,
   Platform,
-  useWindowDimensions,
 } from 'react-native';
 import { useEffect, useState } from 'react';
 import { marker } from './roads';
@@ -22,9 +21,39 @@ const maps = [
   require('../assets/art/map1.png'),
   require('../assets/art/map2.png'),
   require('../assets/art/map3.png'),
-  require('../assets/art/town.png'),
+  require('../assets/art/map.png'),
   require('../assets/art/map5.png'),
 ];
+// The original town illustration has a sky in its top tenth.
+// Crop it to the actual header, including the device's safe area.
+export function Sky() {
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+      <Image
+        accessible={false}
+        source={require('../assets/art/town.png')}
+        resizeMode="stretch"
+        style={{ width: '100%', height: '940%' }}
+      />
+      <View style={[StyleSheet.absoluteFill, s.skyFade]} />
+    </View>
+  );
+}
+
+function Scenery({ count }: { count: number }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image
+        accessible={false}
+        style={s.map}
+        source={maps[count] ?? maps[2]}
+        resizeMode="stretch"
+      />
+      <View style={[StyleSheet.absoluteFill, s.fade]} />
+    </View>
+  );
+}
+
 // Anchor at the foot of the post, on the curb rather than in the lane.
 const anchors: Record<string, [number, number, number, number]> = {
   '↑': [50, 26, 0, -68],
@@ -47,7 +76,7 @@ export function Street({
   toggle: (i: number) => void;
   target?: Shop;
 }) {
-  const width = Math.min(520, useWindowDimensions().width);
+  const [{ width, height }, measure] = useState({ width: 360, height: 400 });
   const [motion] = useState(() => new Animated.Value(0));
   useEffect(() => {
     motion.setValue(0);
@@ -63,7 +92,8 @@ export function Street({
   const size = list.roads.length;
   const layout = maps[size];
   const direction = target?.road == null ? undefined : anchors[marker(size, target.road)];
-  const [height, measure] = useState(400);
+
+  const badge = Math.min(36, Math.max(21, width * 0.045));
   const closing = blocked.length > 0 && !target;
   const rotate = motion.interpolate({
     inputRange: [0, 0.15, 0.35, 0.55, 0.7, 1],
@@ -74,7 +104,7 @@ export function Street({
   if (!layout)
     return (
       <View style={s.scene}>
-        <Image style={s.map} source={maps[2]} resizeMode="stretch" />
+        <Scenery count={size} />
         <ScrollView key={list.id} style={s.directory} contentContainerStyle={s.cards}>
           {list.roads.map((name, i) => {
             const off = blocked.includes(i);
@@ -110,8 +140,8 @@ export function Street({
       </View>
     );
   return (
-    <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout.height)}>
-      {size !== 4 && <Image style={s.map} source={layout} resizeMode="stretch" />}
+    <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
+      <Scenery count={size} />
       {list.roads.map((name, i) => {
         const arrow = marker(size, i);
         const [x, y] = anchors[arrow];
@@ -154,7 +184,7 @@ export function Street({
                   {
                     fontSize: Math.max(
                       12,
-                      Math.min(22, h * 0.28, (width * 0.253 - 25) / Array.from(name).length),
+                      Math.min(34, h * 0.28, (width * 0.253 - badge - 5) / Array.from(name).length),
                     ),
                   },
                   off && { color: '#785644' },
@@ -163,8 +193,10 @@ export function Street({
                 {name}
               </Text>
               {!off && (
-                <View style={s.count}>
-                  <Text style={s.number}>{count}</Text>
+                <View
+                  style={[s.count, { minWidth: badge, height: badge, borderRadius: badge / 2 }]}
+                >
+                  <Text style={[s.number, { fontSize: badge * 0.65 }]}>{count}</Text>
                 </View>
               )}
             </View>
@@ -193,20 +225,29 @@ export function Street({
           source={closing ? require('../assets/art/blocked.png') : require('../assets/art/cat.png')}
           resizeMode="contain"
         />
-        {!closing && <Text style={s.question}>{target ? '✦' : '?'}</Text>}
+        {!closing && (
+          <Text style={[s.question, { fontSize: Math.min(54, Math.max(28, width * 0.075)) }]}>
+            {target ? '✦' : '?'}
+          </Text>
+        )}
       </Animated.View>
     </View>
   );
 }
 const s = StyleSheet.create({
+  skyFade: {
+    backgroundImage: `linear-gradient(to bottom, ${cream}00 20%, ${cream}70 65%, ${cream} 100%)`,
+  },
+  fade: {
+    backgroundImage: `linear-gradient(to bottom, ${cream} 0%, ${cream}00 9%, ${cream}00 84%, ${cream}50 92%, ${cream} 100%)`,
+  },
   scene: { flex: 1, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   map: { width: '100%', height: '100%', position: 'absolute' },
   cat: { width: '31%', height: '33%', alignItems: 'center', justifyContent: 'center' },
   question: {
     position: 'absolute',
     right: '5%',
-    top: '-4%',
-    fontSize: 30,
+    top: '0%',
     fontWeight: '900',
     color: ink,
     transform: [{ rotate: '13deg' }],

@@ -9,7 +9,7 @@ export default function Manage() {
       style={{
         flex: 1,
         width: '100%',
-        maxWidth: 550,
+        maxWidth: 760,
         alignSelf: 'center',
         backgroundColor: '#fffaeb',
       }}

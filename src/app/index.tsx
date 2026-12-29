@@ -25,7 +25,7 @@ import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { draw, pool, Round, Shop } from '../engine';
 import { day, empty, Picked, useGame } from '../state';
-import { Street, ink, coral, cream } from '../Street';
+import { Sky, Street, ink, coral, cream } from '../Street';
 
 const InsideSheet = createContext(false);
 function Button({
@@ -307,7 +307,12 @@ export default function Home() {
       <View style={[s.frame, { paddingBottom: insets.bottom }]}>
         <Art name="grain" />
         {result ? (
-          <View style={[s.fill, { paddingTop: insets.top }]}>
+          <View
+            style={[
+              s.fill,
+              { width: '100%', maxWidth: 680, alignSelf: 'center', paddingTop: insets.top },
+            ]}
+          >
             <View style={s.bar}>
               <Button sound="paper" label="‹ 路口" action={() => reveal(false)} />
               <Text style={s.smallTitle}>小岔选好啦！</Text>
@@ -385,8 +390,8 @@ export default function Home() {
         ) : (
           <>
             <View style={s.fill}>
-              {list.roads.length === 4 && <Art name="town" />}
               <View style={[s.head, { paddingTop: insets.top + 3 }]}>
+                <Sky />
                 <View style={s.bar}>
                   <Pressable
                     accessibilityRole="button"
@@ -403,7 +408,7 @@ export default function Home() {
                     accessibilityLabel="命运的十字路口"
                     source={require('../../assets/art/logo.png')}
                     resizeMode="contain"
-                    style={{ flex: 1, height: compact ? 43 : 60 }}
+                    style={{ flex: 1, height: compact ? 43 : Math.min(94, width * 0.155) }}
                   />
                   <Pressable
                     accessibilityRole="button"
@@ -438,101 +443,104 @@ export default function Home() {
                 target={moving}
               />
             </View>
-            <View style={s.footer}>
-              {!!weather.summary && (
-                <Pressable
-                  accessibilityRole="button"
-                  style={s.weather}
-                  onPress={() => show('出门天气')}
-                >
-                  <Text style={s.hint} numberOfLines={1} adjustsFontSizeToFit>
-                    {weather.summary}
-                    {weather.tip ? ' · ' + weather.tip : ''} ›
-                  </Text>
-                </Pressable>
-              )}
-              {(pending || restricted) && !moving ? (
-                <View style={s.status}>
-                  {!moving && pending ? (
-                    <View style={s.bar}>
-                      <View style={s.fill}>
+            <View>
+              <View pointerEvents="none" style={s.paperFade} />
+              <View style={s.footer}>
+                {!!weather.summary && (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={s.weather}
+                    onPress={() => show('出门天气')}
+                  >
+                    <Text style={s.hint} numberOfLines={1} adjustsFontSizeToFit>
+                      {weather.summary}
+                      {weather.tip ? ' · ' + weather.tip : ''} ›
+                    </Text>
+                  </Pressable>
+                )}
+                {(pending || restricted) && !moving ? (
+                  <View style={s.status}>
+                    {!moving && pending ? (
+                      <View style={s.bar}>
+                        <View style={s.fill}>
+                          <Button
+                            sound="paper"
+                            label={'待确认 · ' + pending.shop.name}
+                            action={() => reveal(true)}
+                          />
+                        </View>
                         <Button
-                          sound="paper"
-                          label={'待确认 · ' + pending.shop.name}
-                          action={() => reveal(true)}
+                          sound="tap"
+                          label="忽略"
+                          action={() => update({ pending: undefined })}
                         />
                       </View>
+                    ) : (
                       <Button
-                        sound="tap"
-                        label="忽略"
-                        action={() => update({ pending: undefined })}
+                        sound="open"
+                        label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
+                        action={() => update({ round: empty() })}
                       />
-                    </View>
-                  ) : (
-                    <Button
-                      sound="open"
-                      label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
-                      action={() => update({ round: empty() })}
-                    />
-                  )}
+                    )}
+                  </View>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      play('paper');
+                      show('抽取设置');
+                    }}
+                    style={s.mode}
+                  >
+                    <Text numberOfLines={1} adjustsFontSizeToFit style={s.note}>
+                      {!bag ? '—　' : ''}
+                      {modes[list.avoid].name} · {options.length} 家可选
+                      {bag ? ' · 挎包 ' + bag : '　—'}
+                    </Text>
+                  </Pressable>
+                )}
+                <Button
+                  primary
+                  label={
+                    moving
+                      ? '跳过动画'
+                      : !list.shops.some((x) => x.enabled)
+                        ? '去整理清单'
+                        : pending
+                          ? '继续上次选择'
+                          : '交给小岔！'
+                  }
+                  action={() => {
+                    if (moving) {
+                      animate(undefined);
+                      play('reveal');
+                      reveal(true);
+                    } else if (pending) {
+                      play('paper');
+                      reveal(true);
+                    } else if (!list.shops.some((x) => x.enabled)) manage();
+                    else pick(round);
+                  }}
+                />
+                <View style={s.nav}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="路口，查看候选"
+                    style={s.tab}
+                    onPress={() => {
+                      play('paper');
+                      show('本轮候选');
+                    }}
+                  >
+                    <Art name="sign" size={compact ? 30 : 40} />
+                    <Text style={s.tabText}>路口</Text>
+                    <View style={s.underline} />
+                  </Pressable>
+                  <Pressable accessibilityRole="button" style={s.tab} onPress={manage}>
+                    <Art name="book" size={compact ? 30 : 40} />
+                    <Text style={s.tabText}>清单</Text>
+                  </Pressable>
                 </View>
-              ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    play('paper');
-                    show('抽取设置');
-                  }}
-                  style={s.mode}
-                >
-                  <Text numberOfLines={1} adjustsFontSizeToFit style={s.note}>
-                    {!bag ? '—　' : ''}
-                    {modes[list.avoid].name} · {options.length} 家可选
-                    {bag ? ' · 挎包 ' + bag : '　—'}
-                  </Text>
-                </Pressable>
-              )}
-              <Button
-                primary
-                label={
-                  moving
-                    ? '跳过动画'
-                    : !list.shops.some((x) => x.enabled)
-                      ? '去整理清单'
-                      : pending
-                        ? '继续上次选择'
-                        : '交给小岔！'
-                }
-                action={() => {
-                  if (moving) {
-                    animate(undefined);
-                    play('reveal');
-                    reveal(true);
-                  } else if (pending) {
-                    play('paper');
-                    reveal(true);
-                  } else if (!list.shops.some((x) => x.enabled)) manage();
-                  else pick(round);
-                }}
-              />
-              <View style={s.nav}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="路口，查看候选"
-                  style={s.tab}
-                  onPress={() => {
-                    play('paper');
-                    show('本轮候选');
-                  }}
-                >
-                  <Art name="sign" size={compact ? 30 : 40} />
-                  <Text style={s.tabText}>路口</Text>
-                  <View style={s.underline} />
-                </Pressable>
-                <Pressable accessibilityRole="button" style={s.tab} onPress={manage}>
-                  <Art name="book" size={compact ? 30 : 40} />
-                  <Text style={s.tabText}>清单</Text>
-                </Pressable>
               </View>
             </View>
             {moving && (
@@ -825,7 +833,7 @@ export default function Home() {
 }
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#f2e8d4', alignItems: 'center' },
-  frame: { width: '100%', maxWidth: 520, backgroundColor: cream, flex: 1 },
+  frame: { width: '100%', maxWidth: 1080, backgroundColor: cream, flex: 1 },
   fill: { flex: 1 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   tab: { alignItems: 'center', width: '45%', paddingBottom: 5 },
@@ -914,7 +922,14 @@ const s = StyleSheet.create({
   },
   red: { fontFamily: 'Play', fontSize: 21, textAlign: 'center', color: coral },
   big: { fontSize: 42, color: ink, textAlign: 'center', fontFamily: 'Play' },
-  footer: { paddingHorizontal: 12 },
+  paperFade: {
+    position: 'absolute',
+    top: 0,
+    width: '100%',
+    height: 48,
+    backgroundImage: `linear-gradient(to bottom, ${cream}, ${cream}00)`,
+  },
+  footer: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 12 },
   hint: { color: '#946043', fontSize: 17, textAlign: 'center' },
   mode: { minHeight: 39, justifyContent: 'center' },
   note: { textAlign: 'center', color: '#73432c', fontSize: 18, lineHeight: 26 },
