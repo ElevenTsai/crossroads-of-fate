@@ -10,11 +10,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { placeName } from './place';
 import { weatherEndpoint } from './fortune';
 
 type City = { name: string; region: string; grid: string; id: number };
 export type WeatherMode = 'auto' | City;
-type Report = { at: number; kind: string; temperature: number; label: string };
+type Report = { place?: string; at: number; kind: string; temperature: number; label: string };
 const tips: Record<string, string> = {
   rain: '带把伞再出发',
   storm: '雷雨天，先看看外面吧',
@@ -31,6 +32,7 @@ export function useWeather(now: number, mode?: WeatherMode) {
     if (!mode || !weatherEndpoint) return;
     const source = mode;
     const set = (value: Report | string) => update({ mode: source, value });
+    let cachedPlace: { key: string; name: string } | undefined;
     let active: AbortController | undefined;
     function cancel() {
       active?.abort();
@@ -51,6 +53,7 @@ export function useWeather(now: number, mode?: WeatherMode) {
       controller.signal.addEventListener('abort', () => clearTimeout(timer));
       try {
         let grid: string;
+        let place: Promise<string> | undefined;
         if (source === 'auto') {
           const permission = await Location.getForegroundPermissionsAsync();
           if (controller.signal.aborted) return;
@@ -69,6 +72,23 @@ export function useWeather(now: number, mode?: WeatherMode) {
           });
           if (controller.signal.aborted || AppState.currentState !== 'active') return;
           grid = coords.latitude.toFixed(1) + ',' + coords.longitude.toFixed(1);
+          if (Platform.OS !== 'web') {
+            const point = {
+              latitude: Number(coords.latitude.toFixed(2)),
+              longitude: Number(coords.longitude.toFixed(2)),
+            };
+            const key = point.latitude + ',' + point.longitude;
+            place =
+              cachedPlace?.key === key
+                ? Promise.resolve(cachedPlace.name)
+                : Location.reverseGeocodeAsync(point)
+                    .then(([address]) => {
+                      const name = placeName(address);
+                      if (name && !controller.signal.aborted) cachedPlace = { key, name };
+                      return name;
+                    })
+                    .catch(() => '');
+          }
         } else grid = source.grid;
         const response = await fetch(weatherEndpoint, {
           method: 'POST',
@@ -77,7 +97,12 @@ export function useWeather(now: number, mode?: WeatherMode) {
         });
         if (!response.ok) throw Error();
         const data: Report = await response.json();
-        if (!controller.signal.aborted) set(data);
+        if (controller.signal.aborted) return;
+        set(data);
+        // Weather stays usable when the system geocoder is slow or unavailable.
+        void place?.then((name) => {
+          if (name && !controller.signal.aborted) set({ ...data, place: name });
+        });
       } catch {
         if (!controller.signal.aborted) set('暂时查不到天气，照常抽吧');
       } finally {
@@ -95,7 +120,7 @@ export function useWeather(now: number, mode?: WeatherMode) {
   }, [mode]);
   const current = mode && typeof state !== 'string' && now - state.at < 1800000 ? state : undefined;
   const summary = current
-    ? (mode && mode !== 'auto' ? mode.name : '附近') +
+    ? (mode && mode !== 'auto' ? mode.name : current.place || '附近') +
       ' · ' +
       current.label +
       ' ' +
@@ -115,26 +140,23 @@ export function useWeather(now: number, mode?: WeatherMode) {
     summary,
     tip,
     kind: current?.kind,
-    status: time
-      ? summary +
-        ' · ' +
-        String(time.getHours()).padStart(2, '0') +
-        ':' +
-        String(time.getMinutes()).padStart(2, '0')
-      : typeof state === 'string'
-        ? state
-        : '天气已过期',
+    status: summary || (typeof state === 'string' ? state : '天气已过期'),
+    time: time
+      ? String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0')
+      : undefined,
   };
 }
 
 export function WeatherPanel({
   mode,
   status,
+  time,
   toggle,
   offline,
 }: {
   mode?: WeatherMode;
   status: string;
+  time?: string;
   toggle: (value?: WeatherMode) => void;
   offline: boolean;
 }) {
@@ -168,26 +190,14 @@ export function WeatherPanel({
   }
   return (
     <>
-      <Text style={s.text}>
-        {offline ? '当前离线，天气已暂停' : message || (mode ? status : '出门天气已关闭')}
-      </Text>
-      {mode && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            notify('');
-            show(false);
-            toggle();
-          }}
-        >
-          <Text style={s.action}>关闭天气</Text>
-        </Pressable>
+      {(offline || message || mode) && (
+        <Text style={s.text}>{offline ? '离线中' : message || status}</Text>
       )}
       {!offline && (
         <>
           <Pressable accessibilityRole="button" disabled={asking} onPress={enable}>
             <Text style={s.action}>
-              {asking ? '等待授权…' : mode === 'auto' ? '✓ 自动定位' : '授权定位并开启天气'}
+              {asking ? '等待授权…' : mode === 'auto' ? '✓ 自动定位' : '使用当前位置'}
             </Text>
           </Pressable>
           {(message === denied || status === denied) && Platform.OS !== 'web' && (
@@ -215,18 +225,25 @@ export function WeatherPanel({
           )}
         </>
       )}
-      <Text style={s.text}>
-        自动定位仅在前台使用，经纬度在手机上保留一位小数。手动选城市无需定位，搜索词会发给
-        Open-Meteo。两种方式都需要联网，断网也能抽签。
-      </Text>
+      {mode && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            notify('');
+            show(false);
+            toggle();
+          }}
+        >
+          <Text style={s.action}>关闭天气</Text>
+        </Pressable>
+      )}
       <Text
         accessibilityRole="link"
         onPress={() => void Linking.openURL('https://open-meteo.com/').catch(() => {})}
-        style={s.action}
+        style={s.source}
       >
-        天气数据来自 Open-Meteo ↗
+        {time && !offline ? time + ' · ' : ''}Open-Meteo · GeoNames ↗
       </Text>
-      <Text style={s.text}>时间为天气数据对应的手机本地时间。城市数据来自 GeoNames。</Text>
     </>
   );
 }
@@ -303,6 +320,7 @@ function CitySearch({ choose }: { choose: (city: City) => void }) {
   );
 }
 const s = StyleSheet.create({
+  source: { fontSize: 15, textAlign: 'center', color: '#815b42', paddingVertical: 12 },
   text: { fontSize: 17, lineHeight: 25, color: '#73432c', textAlign: 'center' },
   action: { fontSize: 18, color: '#954429', fontWeight: '700', textAlign: 'center', padding: 12 },
   row: { flexDirection: 'row', alignItems: 'center', marginVertical: 8 },

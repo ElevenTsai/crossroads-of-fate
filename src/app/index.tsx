@@ -437,6 +437,7 @@ export default function Home() {
                   offline={offline}
                   mode={data.weather}
                   status={weather.status}
+                  time={weather.time}
                   toggle={(mode) => {
                     play('tap');
                     save({ ...data, weather: mode });
@@ -445,9 +446,7 @@ export default function Home() {
               )}
               {panel === '抽取设置' && (
                 <>
-                  <Text style={s.note}>
-                    听天由命允许重复。换换口味避开上次确认的店，候选不足时从最早的记录开始放回。
-                  </Text>
+                  <Text style={s.note}>换换口味会避开上次选的店。</Text>
                   {modes.map((m, i) => (
                     <Button
                       sound="tap"
@@ -476,9 +475,7 @@ export default function Home() {
                       />
                       {offline && (
                         <Text style={s.note}>
-                          {data.offline
-                            ? '已暂停定位、天气和 AI，仍可抽签。'
-                            : '网络不可用，天气和 AI 已暂停。'}
+                          {data.offline ? '天气和 AI 已暂停。' : '网络不可用。'}
                         </Text>
                       )}
                     </>
@@ -491,7 +488,9 @@ export default function Home() {
                         (data.weather
                           ? offline
                             ? '已暂停'
-                            : weather.summary || '已开启'
+                            : data.weather === 'auto'
+                              ? '自动定位'
+                              : data.weather.name
                           : '已关闭') +
                         ' ›'
                       }
@@ -501,10 +500,7 @@ export default function Home() {
                   {available && (
                     <>
                       <AIButton key={String(offline)} offline={offline} />
-                      <Text style={s.note}>
-                        开启后，DeepSeek
-                        会根据时段、是否重抽和可用的天气类别写一句出发语。城市、店名和足迹不会发给模型。
-                      </Text>
+                      <Text style={s.note}>只向 DeepSeek 发送时段、天气和是否重抽。</Text>
                     </>
                   )}
                   <SoundSettings />
