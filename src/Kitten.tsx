@@ -1,5 +1,6 @@
+import { Text } from './Typography';
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useSound } from './Audio';
 
 const poses = [
@@ -68,7 +69,6 @@ const s = StyleSheet.create({
     position: 'absolute',
     right: '0%',
     top: '0%',
-    fontWeight: '900',
     color: '#522c1a',
     transform: [{ rotate: '13deg' }],
   },

@@ -1,3 +1,4 @@
+import { Text, TextInput } from './Typography';
 import { AppSwitch } from './AppSwitch';
 import Svg, { Path } from 'react-native-svg';
 import { Art, PillFrame, PaperFrame } from './Art';
@@ -9,8 +10,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
 import { marker, maxStreetRoads, remapRoads } from './roads';
@@ -574,8 +573,8 @@ const s = StyleSheet.create({
     borderColor: '#c6935680',
   },
   back: { position: 'absolute', left: 18, justifyContent: 'center', minHeight: 44 },
-  link: { fontSize: 18, color: '#9D432B', fontFamily: 'Play', paddingVertical: 12 },
-  title: { color: ink, fontSize: 26, fontFamily: 'Play', letterSpacing: 1 },
+  link: { fontSize: 18, color: '#9D432B', paddingVertical: 12 },
+  title: { color: ink, fontSize: 26, letterSpacing: 1 },
   body: { padding: 18, gap: 16, paddingBottom: 42 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -589,7 +588,7 @@ const s = StyleSheet.create({
     gap: 3,
     justifyContent: 'center',
   },
-  chipText: { color: ink, fontFamily: 'Play', fontSize: 17, flexShrink: 1 },
+  chipText: { color: ink, fontSize: 17, flexShrink: 1 },
   selected: {
     ...StyleSheet.absoluteFill,
     margin: 3,
@@ -598,7 +597,7 @@ const s = StyleSheet.create({
   },
   selectedText: { color: '#863514' },
   action: { alignItems: 'center', justifyContent: 'center', height: 59, paddingBottom: 5 },
-  actionLabel: { color: '#fff9ea', fontFamily: 'Play', fontSize: 23 },
+  actionLabel: { color: '#fff9ea', fontSize: 23 },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
   disabled: { opacity: 0.5 },
   banner: {
@@ -608,9 +607,9 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     gap: 5,
   },
-  label: { color: ink, fontSize: 18, fontFamily: 'Play' },
+  label: { color: ink, fontSize: 18 },
   note: { color: muted, fontSize: 16, lineHeight: 23 },
-  danger: { color: '#B43824', fontSize: 15, fontWeight: '600' },
+  danger: { color: '#B43824', fontSize: 15 },
   remove: { paddingVertical: 14, alignItems: 'center' },
   rows: {
     borderRadius: 20,
@@ -621,7 +620,7 @@ const s = StyleSheet.create({
   },
   shopRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   shop: { flex: 1, paddingVertical: 13, gap: 3 },
-  shopName: { color: ink, fontSize: 18, fontFamily: 'Play' },
+  shopName: { color: ink, fontSize: 18 },
   off: { color: muted, textDecorationLine: 'line-through' },
   divider: { borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#EFDFCD' },
   card: {

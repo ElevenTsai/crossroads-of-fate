@@ -1,8 +1,8 @@
+import { Text } from './Typography';
 import type { Theme } from './daylight';
 import type { WeatherMode } from './Weather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { Text } from 'react-native';
 import type { List, RecordItem, Round } from './engine';
 
 export const day = (at = Date.now()) => new Date(at).toDateString();

@@ -1,3 +1,4 @@
+import { Text, TextInput } from '../Typography';
 import { defaultTheme, themeNames, themeNight, validTime, type Theme } from '../daylight';
 import { meal, nextMeal } from '../meal';
 import { AppSwitch } from '../AppSwitch';
@@ -17,8 +18,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -1051,7 +1050,6 @@ const s = StyleSheet.create({
   clock: {
     fontSize: 19,
     color: ink,
-    fontWeight: '600',
     textAlign: 'center',
     width: 88,
     minHeight: 44,
@@ -1060,7 +1058,7 @@ const s = StyleSheet.create({
   },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   tab: { alignItems: 'center', width: '45%', paddingBottom: 5 },
-  tabText: { fontFamily: 'Play', color: ink, fontSize: 17 },
+  tabText: { color: ink, fontSize: 17 },
   underline: {
     width: 32,
     height: 3,
@@ -1087,7 +1085,7 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 8,
   },
-  smallTitle: { fontFamily: 'Play', fontSize: 25, color: ink, flexShrink: 1 },
+  smallTitle: { fontSize: 25, color: ink, flexShrink: 1 },
   pill: {
     minHeight: 35,
     justifyContent: 'center',
@@ -1095,7 +1093,7 @@ const s = StyleSheet.create({
     maxWidth: '85%',
     marginTop: 3,
   },
-  pillText: { color: ink, fontFamily: 'Play', fontSize: 19 },
+  pillText: { color: ink, fontSize: 19 },
   tap: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1112,10 +1110,9 @@ const s = StyleSheet.create({
     paddingLeft: 8,
     paddingRight: 0,
   },
-  primaryText: { flexShrink: 1, fontSize: 31, fontFamily: 'Play', color: '#fff9ea' },
+  primaryText: { flexShrink: 1, fontSize: 31, color: '#fff9ea' },
   link: {
     fontSize: 19,
-    fontFamily: 'Play',
     color: '#954429',
     textAlign: 'center',
   },
@@ -1130,8 +1127,8 @@ const s = StyleSheet.create({
     gap: 6,
   },
   adviceHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  adviceTitle: { fontFamily: 'Play', fontSize: 19, color: ink, flex: 1 },
-  adviceLink: { fontSize: 16, fontWeight: '600', color: '#9e4524' },
+  adviceTitle: { fontSize: 19, color: ink, flex: 1 },
+  adviceLink: { fontSize: 16, color: '#9e4524' },
   advice: { fontSize: 17, lineHeight: 24, color: ink },
   followUp: { fontSize: 16, lineHeight: 22, color: '#785037' },
   weatherLink: {
@@ -1141,8 +1138,8 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 6,
   },
-  red: { fontFamily: 'Play', fontSize: 21, textAlign: 'center', color: coral },
-  big: { fontSize: 42, color: ink, textAlign: 'center', fontFamily: 'Play' },
+  red: { fontSize: 21, textAlign: 'center', color: coral },
+  big: { fontSize: 42, color: ink, textAlign: 'center' },
   caption: {
     alignSelf: 'center',
     maxWidth: '94%',

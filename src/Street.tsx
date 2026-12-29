@@ -1,10 +1,10 @@
+import { Text } from './Typography';
 import {
   Animated,
   Image,
   Pressable,
   StyleSheet,
   ScrollView,
-  Text,
   View,
   Platform,
 } from 'react-native';
@@ -358,9 +358,9 @@ const s = StyleSheet.create({
     borderBottomWidth: 5,
     boxShadow: '0 2px 0 #552d182e',
   },
-  name: { color: ink, fontSize: 19, fontFamily: 'Play', flexShrink: 1 },
+  name: { color: ink, fontSize: 19, flexShrink: 1 },
   count: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  number: { fontFamily: 'Play', color: cream, textAlign: 'center', includeFontPadding: false },
+  number: { color: cream, textAlign: 'center', includeFontPadding: false },
   gray: { backgroundColor: '#c6bfb2', borderColor: '#85796c' },
   barrier: {
     position: 'absolute',

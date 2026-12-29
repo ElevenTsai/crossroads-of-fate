@@ -1,3 +1,4 @@
+import { Text } from "./Typography";
 import { AppSwitch } from "./AppSwitch";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Slider from "@react-native-community/slider";
@@ -15,7 +16,6 @@ import {
   AppState,
   Platform,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   row: { flexDirection: "row", alignItems: "center", minHeight: 40, gap: 10 },
-  label: { fontFamily: "Play", color: "#522c1a", fontSize: 18, flex: 1 },
-  level: { fontSize: 17, color: "#73432c", fontVariant: ["tabular-nums"] },
+  label: { color: "#522c1a", fontSize: 18, flex: 1 },
+  level: { fontSize: 17, color: "#73432c" },
   track: { width: "100%", height: 40 },
 });

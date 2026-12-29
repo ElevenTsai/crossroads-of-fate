@@ -55,4 +55,4 @@ npx expo export -p web -p ios -p android
 
 ## 许可
 
-[MIT](LICENSE)。街区与角色插画使用 OpenAI 图像生成工具制作，背景音乐与提示音使用 Sound 生成。标题字体 ZCOOL KuaiLe 通过 Expo Google Fonts 引入，遵循其 [SIL Open Font License](https://github.com/google/fonts/blob/main/ofl/zcoolkuaile/OFL.txt)。第三方依赖遵循各自的许可。
+[MIT](LICENSE)。街区与角色插画使用 OpenAI 图像生成工具制作，背景音乐与提示音使用 Sound 生成。全局字体 ZCOOL KuaiLe 通过 Expo Google Fonts 引入，遵循其 [SIL Open Font License](https://github.com/google/fonts/blob/main/ofl/zcoolkuaile/OFL.txt)。第三方依赖遵循各自的许可。

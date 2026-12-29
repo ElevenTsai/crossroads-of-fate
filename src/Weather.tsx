@@ -1,3 +1,4 @@
+import { Text, TextInput } from './Typography';
 import * as Location from 'expo-location';
 import { useEffect, useState, useRef } from 'react';
 import {
@@ -6,8 +7,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
 import type { Daylight } from './daylight';
@@ -330,7 +329,7 @@ function CitySearch({ choose }: { choose: (city: City) => void }) {
 const s = StyleSheet.create({
   source: { fontSize: 15, textAlign: 'center', color: '#815b42', paddingVertical: 12 },
   text: { fontSize: 17, lineHeight: 25, color: '#73432c', textAlign: 'center' },
-  action: { fontSize: 18, color: '#954429', fontFamily: 'Play', textAlign: 'center', padding: 12 },
+  action: { fontSize: 18, color: '#954429', textAlign: 'center', padding: 12 },
   row: { flexDirection: 'row', alignItems: 'center', marginVertical: 8 },
   input: {
     flex: 1,

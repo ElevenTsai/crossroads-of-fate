@@ -1,4 +1,5 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Text } from './Typography';
+import { Image, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 export const weathers = [
