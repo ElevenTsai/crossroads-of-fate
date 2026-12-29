@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Art, PillFrame } from './Art';
+import { Art } from './Art';
+import { ChoicePill } from './ChoicePill';
 import { Text, TextInput } from './Typography';
 import { useSound } from './Audio';
 import { endpoint } from './fortune';
@@ -71,7 +72,6 @@ export function WishPanel({
     (w) => picked.includes(w) && !options.some((shop) => matches(shop, w)),
   );
   function choose(w: Wish) {
-    play('tap');
     set(picked.includes(w) ? picked.filter((k) => k !== w) : [...picked, w]);
     say('');
   }
@@ -116,23 +116,18 @@ export function WishPanel({
         (result.length
           ? '听到啦！' + result.map((w) => labels[w]).join('、') + '。可点标签调整。'
           : '没听懂这一句，直接点标签吧。') +
-        (/昨天|上次|最近[一二三123]次/.test(input) ? ' 历史避让请到抽取设置里选择。' : ''),
+        (/昨天|上次|最近[一二三123]次/.test(input) ? ' 想避开上次那家，可以选「换换口味」。' : ''),
     );
   }
   function chip(w: Wish) {
-    const on = picked.includes(w);
     return (
-      <Pressable
+      <ChoicePill
         key={w}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: on }}
+        role="checkbox"
+        selected={picked.includes(w)}
+        label={labels[w]}
         onPress={() => choose(w)}
-        style={s.chip}
-      >
-        <PillFrame />
-        {on && <Art name="selected" />}
-        <Text style={[s.text, on && s.selected]}>{labels[w]}</Text>
-      </Pressable>
+      />
     );
   }
   return (
@@ -228,9 +223,7 @@ export function WishPanel({
 const s = StyleSheet.create({
   head: { color: '#65381f', fontSize: 19, marginTop: 9, marginBottom: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { minHeight: 42, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 13 },
   text: { color: '#733c23', fontSize: 17 },
-  selected: { color: '#72291c' },
   input: {
     fontSize: 17,
     minHeight: 46,

@@ -39,23 +39,14 @@ test('定向抽取仅在该方向放宽历史，跳过和严格心愿不可放�
   assert.deepEqual(pool(list, [], { ...strict, wishes: ['noNoodles', 'inside'] }), [b]);
   assert.deepEqual(pool(list, [], { ...strict, wishes: ['inside'] }, 1), []);
 });
-test('避开昨天按本地自然日处理，与换口味设置独立', () => {
-  const now = new Date(2026, 0, 1, 9).getTime();
-  const history = [a, b, c].map((shop, i) => ({ shop, at: new Date(2026, 0, 1 - i, 0).getTime() }));
-  assert.deepEqual(pool({ ...list, avoid: 'yesterday' }, history, round, undefined, now), [
-    a,
-    c,
-    d,
-  ]);
-  assert.deepEqual(
-    pool({ ...list, avoid: 0 }, history, { ...round, wishes: ['yesterday'] }, undefined, now),
-    [a, b, c, d],
-  );
-  assert.deepEqual(pool({ ...list, avoid: 1 }, history, round, undefined, now), [b, c, d]);
-  assert.deepEqual(
-    pool({ ...list, avoid: 'yesterday' }, history, { ...round, skipped: ['a'] }, 0, now),
-    [],
-  );
+test('旧心愿不会额外排除昨天的店，听天由命不受足迹影响', () => {
+  const history = [
+    { shop: a, at: Date.now() },
+    { shop: b, at: Date.now() - 86400000 },
+  ];
+  const old = { ...round, wishes: ['yesterday'] };
+  assert.deepEqual(pool({ ...list, avoid: 0 }, history, old), [a, b, c, d]);
+  assert.deepEqual(pool(list, history, old), [b, c, d]);
 });
 test('偏好每项加一张签，无价格、距离依据不加签', () => {
   assert.deepEqual(tickets(list.shops), list.shops);

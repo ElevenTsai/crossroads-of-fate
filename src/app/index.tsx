@@ -1,6 +1,7 @@
 import { Text, TextInput } from '../Typography';
 import { defaultTheme, themeNames, themeNight, validTime, type Theme } from '../daylight';
 import { meal, nextMeal } from '../meal';
+import { ChoicePill } from '../ChoicePill';
 import { AppSwitch } from '../AppSwitch';
 import Constants from 'expo-constants';
 import { Art, PaperFrame, PillFrame } from '../Art';
@@ -96,7 +97,6 @@ function Button({
   );
 }
 function ThemePanel({ theme, apply }: { theme: Theme; apply: (value: Theme) => void }) {
-  const { play } = useSound();
   const [mode, setMode] = useState(theme.mode);
   const [times, setTimes] = useState({ dayStart: theme.dayStart, nightStart: theme.nightStart });
   const error =
@@ -109,19 +109,13 @@ function ThemePanel({ theme, apply }: { theme: Theme; apply: (value: Theme) => v
     <>
       <View style={s.choices}>
         {(Object.keys(themeNames) as Theme['mode'][]).map((key) => (
-          <Pressable
+          <ChoicePill
             key={key}
-            accessibilityRole="radio"
-            aria-checked={key === mode}
-            style={[s.choice, key === mode && s.chosen]}
-            onPress={() => {
-              play('tap');
-              setMode(key);
-            }}
-          >
-            {key === mode && <Art name="selected" />}
-            <Text style={[s.link, { color: ink }]}>{themeNames[key]}</Text>
-          </Pressable>
+            role="radio"
+            selected={key === mode}
+            label={themeNames[key]}
+            onPress={() => setMode(key)}
+          />
         ))}
       </View>
       {mode === 'solar' && (
@@ -240,11 +234,8 @@ function AISwitch({ offline }: { offline: boolean }) {
   );
 }
 const modes = [
-  { id: 0, name: '听天由命', hint: '不避开历史，可以连着抽中。' },
-  { id: 1, name: '换换口味', hint: '尽量跳过上次确认的店。' },
-  { id: 2, name: '避开最近 2 次', hint: '尽量避开最近 2 次确认的店。' },
-  { id: 3, name: '避开最近 3 次', hint: '尽量避开最近 3 次确认的店。' },
-  { id: 'yesterday', name: '避开昨天', hint: '只排除昨天确认的店，今天可以重复。' },
+  { id: 0, name: '听天由命', hint: '可以连续抽到同一家。' },
+  { id: 1, name: '换换口味', hint: '尽量避开上次吃的那家。' },
 ] as const;
 const dateText = (at: number) => new Date(at).toLocaleDateString('zh-CN');
 const buzz = () => {
@@ -255,7 +246,7 @@ export default function Home() {
   const chime = useEffectEvent(() => play('reveal'));
   const { data, list, change, save, journal, update } = useGame();
   const { round, history, pending } = journal;
-  const mode = modes.find((m) => m.id === list.avoid) ?? modes[0];
+  const mode = modes[list.avoid ? 1 : 0];
   const [panel, show] = useState('');
   const [visible, reveal] = useState(false);
   const [moving, animate] = useState<Shop>();
@@ -364,13 +355,7 @@ export default function Home() {
       show('没有可选的店啦');
       return;
     }
-    if (
-      !accepted &&
-      list.avoid !== 'yesterday' &&
-      list.avoid &&
-      choices.length === 1 &&
-      choices[0].id === history[0]?.shop.id
-    ) {
+    if (!accepted && list.avoid && choices.length === 1 && choices[0].id === history[0]?.shop.id) {
       play('tap');
       warn({ round: next, road });
       show('只剩上次那家啦');
@@ -807,21 +792,17 @@ export default function Home() {
                   <>
                     <View style={s.choices}>
                       {weathers.map((item) => (
-                        <Pressable
+                        <ChoicePill
                           key={item.kind}
-                          accessibilityRole="radio"
-                          aria-checked={preview === item}
-                          style={[s.choice, preview === item && s.chosen]}
+                          role="radio"
+                          selected={preview === item}
+                          label={item.name}
                           onPress={() => {
-                            play('tap');
                             setPreview(item);
                             reveal(false);
                             show('');
                           }}
-                        >
-                          {preview === item && <Art name="selected" />}
-                          <Text style={[s.link, { color: ink }]}>{item.name}</Text>
-                        </Pressable>
+                        />
                       ))}
                       <Button
                         label={preview ? '退出预览' : '返回设置'}
@@ -842,32 +823,18 @@ export default function Home() {
                   <>
                     <View style={s.choices}>
                       {modes.map(({ name, id }) => (
-                        <Pressable
-                          key={name}
-                          accessibilityRole="radio"
-                          aria-checked={mode.id === id}
-                          style={[
-                            s.choice,
-                            id === 'yesterday' && { alignSelf: 'center', marginHorizontal: '26%' },
-                            mode.id === id && s.chosen,
-                          ]}
-                          onPress={() => {
-                            play('tap');
+                        <ChoicePill
+                          key={id}
+                          role="radio"
+                          selected={mode.id === id}
+                          label={name}
+                          onPress={() =>
                             change(
                               data.lists.map((l) => (l === list ? { ...list, avoid: id } : l)),
                               list.id,
-                            );
-                          }}
-                        >
-                          {mode.id === id && <Art name="selected" />}
-                          <Text
-                            numberOfLines={1}
-                            adjustsFontSizeToFit
-                            style={[s.link, { fontSize: width < 350 ? 15 : 17, color: ink }]}
-                          >
-                            {name}
-                          </Text>
-                        </Pressable>
+                            )
+                          }
+                        />
                       ))}
                     </View>
                     <Text
@@ -1013,14 +980,7 @@ export default function Home() {
                 )}
                 {panel === '没有可选的店啦' && (
                   <>
-                    <Text style={s.note}>
-                      {list.avoid === 'yesterday'
-                        ? '昨天吃过的店已排除，可以换个抽取模式。'
-                        : '可以调整心愿、恢复跳过的店，或去清单添加新店。'}
-                    </Text>
-                    {list.avoid === 'yesterday' && (
-                      <Button label="更换抽取模式" action={() => show('抽取设置')} />
-                    )}
+                    <Text style={s.note}>可以调整心愿、恢复跳过的店，或去清单添加新店。</Text>
                     <Button label="查看本轮详情" action={() => show('本轮详情')} />
                     <Button label="恢复本轮候选" action={reset} />
                     <Button
@@ -1100,9 +1060,7 @@ export default function Home() {
                         : reason
                           ? labels[reason]
                           : !candidates.includes(shop)
-                            ? list.avoid === 'yesterday'
-                              ? '昨天吃过'
-                              : '最近吃过'
+                            ? '上次吃过'
                             : weight(shop, wishes) > 1
                               ? '心愿加签'
                               : '';
@@ -1319,17 +1277,6 @@ const s = StyleSheet.create({
     gap: 8,
     marginVertical: 12,
   },
-  choice: {
-    width: '48%',
-    minHeight: 45,
-    borderWidth: 1.5,
-    borderColor: '#d7aa70',
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#fffaebaa',
-  },
-  chosen: { backgroundColor: 'transparent', borderWidth: 0 },
   modeHint: {
     fontSize: 16,
     lineHeight: 22,

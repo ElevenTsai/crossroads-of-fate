@@ -13,8 +13,8 @@ export type List = {
   name: string;
   roads: string[];
   shops: Shop[];
-  /** 0 allows repeats, 1–3 avoid recent confirmations, yesterday uses the local calendar. */
-  avoid: number | 'yesterday';
+  /** Saved legacy values (2, 3 and 'yesterday') also opt in to avoiding the last visit. */
+  avoid: 0 | 1;
 };
 
 export type RecordItem = { shop: Shop; at: number };
@@ -126,23 +126,12 @@ export function excludedBy(list: List, wishes: readonly Wish[]) {
     );
 }
 
-function yesterdayIds(history: readonly RecordItem[], now: number) {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const end = start.getTime();
-  start.setDate(start.getDate() - 1);
-  return new Set(
-    history.filter((h) => h.at >= start.getTime() && h.at < end).map((h) => h.shop.id),
-  );
-}
-
-/** Only avoidance of the last N confirmations can relax. Manual exclusions and strict wishes never relax. */
+/** Explicit skips and strict wishes always apply, even if only the last shop remains. */
 export function pool(
   list: List,
   history: readonly RecordItem[],
   round: Round,
   road?: number,
-  now = Date.now(),
 ): Shop[] {
   const excluded = excludedBy(list, round.wishes ?? []);
   const eligible = list.shops.filter(
@@ -153,18 +142,8 @@ export function pool(
       !excluded(shop),
   );
 
-  if (list.avoid === 'yesterday') {
-    const yesterday = yesterdayIds(history, now);
-    return eligible.filter((shop) => !yesterday.has(shop.id));
-  }
-  const recent = history.slice(0, list.avoid).map((record) => record.shop.id);
-  while (recent.length > 0) {
-    const options = eligible.filter((shop) => !recent.includes(shop.id));
-    if (options.length) return options;
-    // Drop one confirmation at a time. A more recent visit may still block this shop.
-    recent.pop();
-  }
-  return eligible;
+  if (!list.avoid || !history.length || eligible.length < 2) return eligible;
+  return eligible.filter((shop) => shop.id !== history[0].shop.id);
 }
 
 const UINT32_RANGE = 2 ** 32;

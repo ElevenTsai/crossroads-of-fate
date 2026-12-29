@@ -24,17 +24,18 @@ test('pure random ignores history, honors explicit skips and allows repeats', ()
   );
 });
 
-test('avoid the latest N confirmed choices by stable id despite name or road edits', () => {
+test('avoid only the last confirmed choice by stable id despite name or road edits', () => {
   const history = visits({ ...a, name: '旧店名', road: 1 }, c, d);
   assert.deepEqual(pool(list, history, round), [b, c, d]);
-  assert.deepEqual(pool({ ...list, avoid: 2 }, history, round), [b, d]);
-  assert.deepEqual(pool({ ...list, avoid: 3 }, history, round), [b]);
+  for (const avoid of [2, 3, 'yesterday']) {
+    assert.deepEqual(pool({ ...list, avoid }, history, round), [b, c, d]);
+  }
 });
 
-test('relax the oldest confirmation first even when visit ids repeat', () => {
+test('older visits cannot exclude an alternative, even with repeated visits', () => {
   const history = visits(a, b, a);
   const filtered = { blocked: [], skipped: ['c', 'd'] };
-  assert.deepEqual(pool({ ...list, avoid: 3 }, history, filtered), [b]);
+  assert.deepEqual(pool(list, history, filtered), [b]);
   assert.deepEqual(history, visits(a, b, a));
   assert.deepEqual(filtered.skipped, ['c', 'd']);
 });
@@ -42,9 +43,9 @@ test('relax the oldest confirmation first even when visit ids repeat', () => {
 test('fallback can expose the last confirmed shop only if no alternative survives', () => {
   const filtered = { blocked: [1], skipped: ['d'] };
   const history = visits(a, b, d);
-  assert.deepEqual(pool({ ...list, avoid: 3 }, history, filtered), [a]);
+  assert.deepEqual(pool(list, history, filtered), [a]);
   const shops = [{ ...a, enabled: false }, b, c, d];
-  assert.deepEqual(pool({ ...list, shops, avoid: 3 }, history, filtered), []);
+  assert.deepEqual(pool({ ...list, shops }, history, filtered), []);
 });
 
 test('empty and singleton pools consume no random values', () => {

@@ -1,7 +1,8 @@
 import { Text, TextInput } from './Typography';
 import { AppSwitch } from './AppSwitch';
 import Svg, { Path } from 'react-native-svg';
-import { Art, PillFrame, PaperFrame } from './Art';
+import { Art, PaperFrame } from './Art';
+import { ChoicePill } from './ChoicePill';
 import { useSound, type Effect } from './Audio';
 import { useEffect, useRef, useState } from 'react';
 import { useNetworkState } from 'expo-network';
@@ -79,23 +80,13 @@ function Chip({
   symbol?: string;
   onPress: () => void;
 }) {
-  const { play } = useSound();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      onPress={() => {
-        play('tap');
-        onPress();
-      }}
-      style={({ pressed }) => [s.chip, pressed && s.pressed]}
-    >
-      <PillFrame />
-      {selected && <View pointerEvents="none" style={s.selected} />}
-      {symbol && <InkMark symbol={symbol} />}
-      <Text style={[s.chipText, selected && s.selectedText]}>{label}</Text>
-    </Pressable>
+    <ChoicePill
+      label={label}
+      selected={selected}
+      onPress={onPress}
+      icon={symbol && <InkMark symbol={symbol} />}
+    />
   );
 }
 
@@ -825,24 +816,7 @@ const s = StyleSheet.create({
   body: { padding: 18, gap: 16, paddingBottom: 42 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    maxWidth: '100%',
-    paddingHorizontal: 16,
-    minHeight: 43,
-    paddingVertical: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    justifyContent: 'center',
-  },
   chipText: { color: ink, fontSize: 17, flexShrink: 1 },
-  selected: {
-    ...StyleSheet.absoluteFill,
-    margin: 3,
-    borderRadius: 24,
-    backgroundColor: '#f9bb4b85',
-  },
-  selectedText: { color: '#863514' },
   action: { alignItems: 'center', justifyContent: 'center', height: 59, paddingBottom: 5 },
   actionLabel: { color: '#fff9ea', fontSize: 23 },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
