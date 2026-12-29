@@ -164,26 +164,35 @@ function Precipitation({ weather, reduced }: Pick<Atmosphere, 'weather' | 'reduc
   );
 }
 
+// Cast the same moonlight on the painted houses and wooden signs.
+// Leave the edges clear where the illustration meets the sky and footer.
+export function Moonlight() {
+  return <View pointerEvents="none" style={styles.moonlight} />;
+}
+
+const styles = StyleSheet.create({
+  moonlight: {
+    ...StyleSheet.absoluteFill,
+    backgroundImage:
+      'linear-gradient(to bottom, #24275500, #24275552 9%, #24275540 53%, #24275552 89%, #24275500)',
+  },
+});
+
 export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
   const tint = weathers.find((w) => w.kind === weather)?.tint;
   const top = night ? horizon : '#fff7e7',
     bottom = night ? midnight : '#fff7e7';
   return (
     <>
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />
-      {night && (
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundImage: 'linear-gradient(to bottom, #151948bb, #22265e86 56%, #181946b5)' },
-          ]}
-        />
-      )}
+      <View
+        style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: night ? 0.22 : 1 }]}
+      />
       {weather === 'fog' && (
         <View
           style={[
             StyleSheet.absoluteFill,
             {
+              opacity: night ? 0.65 : 1,
               backgroundImage:
                 'linear-gradient(174deg, #ffffff00 9%, #f9ffffcf 25%, #ffffff00 43%, #ffffff00 52%, #f9ffffc9 72%, #ffffff00 87%)',
             },

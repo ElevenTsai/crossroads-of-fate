@@ -9,7 +9,7 @@ import {
   Platform,
 } from 'react-native';
 import { useEffect, useState } from 'react';
-import { AtmosphereLayer, type Atmosphere } from './Atmosphere';
+import { AtmosphereLayer, Moonlight, type Atmosphere } from './Atmosphere';
 import { Kitten } from './Kitten';
 import { marker } from './roads';
 import type { List, Shop } from './engine';
@@ -137,6 +137,7 @@ export function Street({
             );
           })}
         </ScrollView>
+        {atmosphere.night && <Moonlight />}
         {kitten}
       </View>
     );
@@ -207,6 +208,7 @@ export function Street({
           </Pressable>
         );
       })}
+      {atmosphere.night && <Moonlight />}
       {kitten}
     </View>
   );
