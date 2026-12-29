@@ -1,21 +1,28 @@
 import Constants from 'expo-constants';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Platform } from 'react-native';
 import type { Picked } from './state';
 
 const host = Constants.expoConfig?.hostUri;
-const endpoint =
-  process.env.EXPO_PUBLIC_FORTUNE_URL ||
-  (__DEV__
-    ? Platform.OS === 'web'
-      ? '/api/fortune'
-      : host
-        ? 'http://' + host + '/api/fortune'
-        : ''
-    : '');
+const devEndpoint = __DEV__
+  ? Platform.OS === 'web'
+    ? '/api/fortune'
+    : host
+      ? 'http://' + host + '/api/fortune'
+      : ''
+  : '';
+const endpoint = process.env.EXPO_PUBLIC_FORTUNE_URL || devEndpoint;
+export const weatherEndpoint =
+  process.env.EXPO_PUBLIC_WEATHER_URL || devEndpoint.replace('/api/fortune', '/api/weather');
 export const available = !!endpoint;
+export async function checkAI(signal: AbortSignal) {
+  const response = await fetch(endpoint, { method: 'HEAD', signal });
+  return response.status === 204;
+}
 
-export function useFortune(pick?: Picked) {
+export function useFortune(pick?: Picked, weather?: string) {
+  // Snapshot once per draw. A weather refresh must not start a second paid request.
+  const weatherSuffix = useEffectEvent(() => (weather ? ':' + weather : ''));
   const [answer, setAnswer] = useState<{ pick: Picked; line: string }>();
   useEffect(() => {
     if (!pick || !endpoint) return;
@@ -37,7 +44,7 @@ export function useFortune(pick?: Picked) {
     fetch(endpoint, {
       method: 'POST',
       headers: {
-        'X-Crossroads-Context': period + (pick.again ? '-again' : '-first'),
+        'X-Crossroads-Context': period + (pick.again ? '-again' : '-first') + weatherSuffix(),
       },
       signal: controller.signal,
     })

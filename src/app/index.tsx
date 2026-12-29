@@ -1,4 +1,6 @@
-import { available, useFortune } from '../fortune';
+import { useNetworkState } from 'expo-network';
+import { useWeather, WeatherPanel } from '../Weather';
+import { available, useFortune, weatherEndpoint, checkAI } from '../fortune';
 import { SoundSettings, useSound, type Effect } from '../Audio';
 import { useEffect, useEffectEvent, useState } from 'react';
 import {
@@ -51,6 +53,58 @@ function Button({
     </Pressable>
   );
 }
+function AIButton({ offline }: { offline: boolean }) {
+  const { data, save } = useGame();
+  const [checking, set] = useState(false);
+  const [error, fail] = useState(false);
+  const enable = useEffectEvent(() => save({ ...data, ai: true }));
+  useEffect(() => {
+    if (!checking) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    const timeout = setTimeout(() => controller.abort(), 3500);
+    checkAI(controller.signal)
+      .catch(() => false)
+      .then((ok) => {
+        if (cancelled) return;
+        if (ok) enable();
+        fail(!ok);
+        set(false);
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [checking]);
+  return (
+    <>
+      <Button
+        sound="tap"
+        label={
+          '小岔多说一句 · AI ' +
+          (checking
+            ? '连接中…'
+            : data.ai
+              ? offline
+                ? '已暂停'
+                : '已开启'
+              : offline
+                ? '不可用'
+                : '已关闭')
+        }
+        action={() => {
+          if (data.ai) save({ ...data, ai: false });
+          else if (!offline && !checking) {
+            fail(false);
+            set(true);
+          }
+        }}
+      />
+      {error && <Text style={s.note}>无法连接 AI 服务，请检查联网权限或稍后再试。</Text>}
+    </>
+  );
+}
 const modes = ['听天由命', '换换口味', '避开最近 2 次', '避开最近 3 次'];
 const dateText = (at: number) => new Date(at).toLocaleDateString('zh-CN');
 const buzz = () => {
@@ -64,10 +118,17 @@ export default function Home() {
   const [panel, show] = useState('');
   const [visible, reveal] = useState(false);
   const [moving, animate] = useState<Shop>();
-  const fortune = useFortune(data.ai && (visible || moving) ? pending : undefined);
+  const [now, refresh] = useState(Date.now);
+  const network = useNetworkState();
+  const offline =
+    !!data.offline || network.isConnected === false || network.isInternetReachable === false;
+  const weather = useWeather(now, offline ? undefined : data.weather);
+  const fortune = useFortune(
+    !offline && data.ai && (visible || moving) ? pending : undefined,
+    weather.kind,
+  );
   const [warning, warn] = useState<Round>();
   const [reduce, setReduce] = useState(false);
-  const [, refresh] = useState(0);
   const { width, height } = useWindowDimensions();
   const compact = height < 710;
   useEffect(() => {
@@ -287,7 +348,16 @@ export default function Home() {
                 />
               ) : (
                 <View style={s.tap}>
-                  <Text style={s.hint}>点路牌，跳过这条路</Text>
+                  {weather.summary ? (
+                    <Pressable accessibilityRole="button" onPress={() => show('出门天气')}>
+                      <Text style={s.hint} numberOfLines={1} adjustsFontSizeToFit>
+                        {weather.summary}
+                        {weather.tip ? ' · ' + weather.tip : ''} ›
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={s.hint}>点路牌，跳过这条路</Text>
+                  )}
                 </View>
               )}
               <Pressable
@@ -357,7 +427,22 @@ export default function Home() {
                 action={() => show('')}
               />
             </View>
-            <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 12 }}
+            >
+              {panel === '出门天气' && (
+                <WeatherPanel
+                  key={String(offline)}
+                  offline={offline}
+                  mode={data.weather}
+                  status={weather.status}
+                  toggle={(mode) => {
+                    play('tap');
+                    save({ ...data, weather: mode });
+                  }}
+                />
+              )}
               {panel === '抽取设置' && (
                 <>
                   <Text style={s.note}>
@@ -382,16 +467,43 @@ export default function Home() {
                     label={'极速模式 · ' + (data.fast ? '已开启' : '已关闭')}
                     action={() => save({ ...data, fast: !data.fast })}
                   />
-                  {available && (
+                  {(available || !!weatherEndpoint) && (
                     <>
                       <Button
                         sound="tap"
-                        label={'小岔多说一句 · AI ' + (data.ai ? '已开启' : '已关闭')}
-                        action={() => save({ ...data, ai: !data.ai })}
+                        label={'离线模式 · ' + (data.offline ? '已开启' : '已关闭')}
+                        action={() => save({ ...data, offline: !data.offline })}
                       />
+                      {offline && (
+                        <Text style={s.note}>
+                          {data.offline
+                            ? '已暂停定位、天气和 AI，仍可抽签。'
+                            : '网络不可用，天气和 AI 已暂停。'}
+                        </Text>
+                      )}
+                    </>
+                  )}
+                  {!!weatherEndpoint && (
+                    <Button
+                      sound="paper"
+                      label={
+                        '出门天气 · ' +
+                        (data.weather
+                          ? offline
+                            ? '已暂停'
+                            : weather.summary || '已开启'
+                          : '已关闭') +
+                        ' ›'
+                      }
+                      action={() => show('出门天气')}
+                    />
+                  )}
+                  {available && (
+                    <>
+                      <AIButton key={String(offline)} offline={offline} />
                       <Text style={s.note}>
-                        开启后仅发送时段和是否重抽，由 DeepSeek
-                        配出发语。店名和足迹留在本机，断网照常抽。
+                        开启后，DeepSeek
+                        会根据时段、是否重抽和可用的天气类别写一句出发语。城市、店名和足迹不会发给模型。
                       </Text>
                     </>
                   )}

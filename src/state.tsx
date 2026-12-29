@@ -1,3 +1,4 @@
+import type { WeatherMode } from './Weather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { Text } from 'react-native';
@@ -12,6 +13,8 @@ type Data = {
   journals: Record<string, Journal>;
   fast: boolean;
   ai?: boolean;
+  weather?: WeatherMode;
+  offline?: boolean;
 };
 export const empty = (): Round => ({ blocked: [], skipped: [] });
 const places = [
