@@ -115,8 +115,8 @@ const anchors: Record<string, [number, number, number, number]> = {
   '←': [17.5, 42, -62, 0],
   '→': [82.5, 42, 62, 0],
   '↓': [50, 89, 0, 68],
-  '↙': [20, 84, -48, 52],
-  '↘': [80, 84, 48, 52],
+  '↙': [20, 91, -48, 52],
+  '↘': [80, 91, 48, 52],
 };
 type StreetProps = {
   list: List;
@@ -128,16 +128,30 @@ type StreetProps = {
 };
 
 export function Street({ children, ...props }: React.PropsWithChildren<StreetProps>) {
+  const [paintingHeight, setPaintingHeight] = useState(0);
   return (
-    <View style={{ flex: 1, overflow: 'hidden' }}>
+    <View
+      style={{ flex: 1, overflow: 'hidden' }}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setPaintingHeight(Math.max(layout.height, (layout.width * 1315) / 1196))
+      }
+    >
       <Scenery count={props.list.roads.length} atmosphere={props.atmosphere} />
-      <StreetControls {...props} />
+      <StreetControls {...props} paintingHeight={paintingHeight} />
       <View style={props.atmosphere.night && { backgroundColor: streetTint }}>{children}</View>
     </View>
   );
 }
 
-function StreetControls({ list, options, blocked, toggle, target, atmosphere }: StreetProps) {
+function StreetControls({
+  list,
+  options,
+  blocked,
+  toggle,
+  target,
+  atmosphere,
+  paintingHeight,
+}: StreetProps & { paintingHeight: number }) {
   const [{ width, height }, measure] = useState({ width: 360, height: 400 });
   const [motion] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -218,13 +232,13 @@ function StreetControls({ list, options, blocked, toggle, target, atmosphere }: 
         const arrow = marker(size, i);
         const [x, y] = anchors[arrow];
         const side = arrow === '←' || arrow === '→';
+        // The side curbs follow the full illustration, including the area under the buttons.
         const foot = side
-          ? ({ 5: 41, 3: 43, 2: 38, 4: 46 }[size] ?? y)
-          : arrow === '↑'
-            ? 32
-            : arrow === '↓'
-              ? 94
-              : y;
+          ? Math.min(
+              height * 0.58,
+              (paintingHeight || height) * ({ 5: 0.4, 3: 0.43, 2: 0.38, 4: 0.45 }[size] ?? y / 100),
+            )
+          : height * (arrow === '↑' ? 0.32 : arrow === '↓' ? 0.94 : y / 100);
         const h = Math.min(width * 0.25, height * 0.26);
         const flip = arrow === '→' || arrow === '↘';
         const off = blocked.includes(i);
@@ -238,7 +252,7 @@ function StreetControls({ list, options, blocked, toggle, target, atmosphere }: 
             onPress={() => toggle(i)}
             style={({ pressed }) => [
               s.sign,
-              { left: x - 16.5 + '%', height: h, top: Math.max(0, (height * foot) / 100 - h) },
+              { left: x - 16.5 + '%', height: h, top: Math.max(0, foot - h) },
               pressed && { opacity: 0.75 },
             ]}
           >

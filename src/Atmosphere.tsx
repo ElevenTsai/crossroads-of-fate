@@ -2,7 +2,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 export const weathers = [
-  { kind: 'clear', name: '晴天', tint: '#ffb62f26' },
+  { kind: 'clear', name: '晴天', tint: undefined },
   { kind: 'cloud', name: '多云', tint: '#8fb8e341' },
   { kind: 'overcast', name: '阴天', tint: '#52618668' },
   { kind: 'fog', name: '雾天', tint: '#dfebea80' },
@@ -176,8 +176,7 @@ export function Moonlight() {
 const styles = StyleSheet.create({
   moonlight: {
     ...StyleSheet.absoluteFill,
-    backgroundImage:
-      `linear-gradient(to bottom, #24275500, ${streetTint} 9%, #24275540 53%, ${streetTint} 89%)`,
+    backgroundImage: `linear-gradient(to bottom, #24275500, ${streetTint} 9%, #24275540 53%, ${streetTint} 89%)`,
   },
 });
 
@@ -208,17 +207,7 @@ export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
           ]}
         />
       )}
-      {weather === 'clear' && !night && (
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              backgroundImage:
-                'linear-gradient(150deg, #ffec8900 6%, #ffec8955 21%, #fff8ae00 48%)',
-            },
-          ]}
-        />
-      )}
+
       {['snow', 'rain', 'storm'].includes(weather ?? '') && (
         <Precipitation key={weather} weather={weather} reduced={reduced} />
       )}

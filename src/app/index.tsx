@@ -653,32 +653,34 @@ export default function Home() {
                     )}
                   </View>
                 </NightFooter.Provider>
+                <View style={s.footer}>
+                  <Button
+                    primary
+                    label={
+                      moving
+                        ? '跳过动画'
+                        : !list.shops.some((x) => x.enabled)
+                          ? '去整理清单'
+                          : pending
+                            ? '继续上次选择'
+                            : '交给小岔！'
+                    }
+                    action={() => {
+                      if (moving) {
+                        animate(undefined);
+                        play('reveal');
+                        reveal(true);
+                      } else if (pending) {
+                        play('paper');
+                        reveal(true);
+                      } else if (!list.shops.some((x) => x.enabled)) manage();
+                      else pick(round);
+                    }}
+                  />
+                </View>
               </Street>
             </View>
             <View style={s.footer}>
-              <Button
-                primary
-                label={
-                  moving
-                    ? '跳过动画'
-                    : !list.shops.some((x) => x.enabled)
-                      ? '去整理清单'
-                      : pending
-                        ? '继续上次选择'
-                        : '交给小岔！'
-                }
-                action={() => {
-                  if (moving) {
-                    animate(undefined);
-                    play('reveal');
-                    reveal(true);
-                  } else if (pending) {
-                    play('paper');
-                    reveal(true);
-                  } else if (!list.shops.some((x) => x.enabled)) manage();
-                  else pick(round);
-                }}
-              />
               <View style={s.nav}>
                 <Pressable
                   accessibilityRole="button"
@@ -1153,12 +1155,12 @@ const s = StyleSheet.create({
     marginBottom: 8,
     paddingHorizontal: 14,
     borderRadius: 19,
-    backgroundColor: '#fff7e7eb',
+    backgroundColor: '#fff7e7bf',
   },
-  captionNight: { backgroundColor: '#232641e8' },
+  captionNight: { backgroundColor: '#232641bf' },
   wideCaption: { width: '94%', maxWidth: 596, paddingHorizontal: 0 },
   footer: {
-    paddingTop: 6,
+    paddingBottom: 7,
     width: '100%',
     maxWidth: 620,
     alignSelf: 'center',
@@ -1172,7 +1174,6 @@ const s = StyleSheet.create({
     justifyContent: 'space-around',
     borderTopWidth: 1,
     borderColor: '#edd7bb',
-    marginTop: 7,
     paddingTop: 4,
   },
   shade: {
