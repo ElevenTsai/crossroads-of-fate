@@ -1,3 +1,4 @@
+import { AppSwitch } from "./AppSwitch";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Slider from "@react-native-community/slider";
 import { Asset } from "expo-asset";
@@ -14,7 +15,6 @@ import {
   AppState,
   Platform,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from "react-native";
@@ -268,10 +268,9 @@ export function SoundSettings() {
             <View style={styles.row}>
               <Text style={styles.label}>{label}</Text>
               <Text style={styles.level}>{volume}%</Text>
-              <Switch
+              <AppSwitch
                 accessibilityLabel={label}
                 value={enabled}
-                trackColor={{ true: "#e75336", false: "#c6ab93" }}
                 onValueChange={(value) => {
                   change(channel, { enabled: value }, true);
                 }}

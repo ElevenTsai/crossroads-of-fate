@@ -1,3 +1,4 @@
+import { AppSwitch } from './AppSwitch';
 import { Art } from './Art';
 import { useSound, type Effect } from './Audio';
 import { useState } from 'react';
@@ -6,7 +7,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -453,8 +453,7 @@ export default function Lists({ lists, activeId, onChange, onClose }: Props) {
                         {!shop.enabled && ' · 已停用'}
                       </Text>
                     </Pressable>
-                    <Switch
-                      style={s.shopSwitch}
+                    <AppSwitch
                       hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
                       accessibilityLabel={'启用' + shop.name}
                       value={shop.enabled}
@@ -537,8 +536,6 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   shopRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  // iOS Switch defaults to alignSelf: 'flex-start' even in a centered row.
-  shopSwitch: { alignSelf: 'center' },
   shop: { flex: 1, paddingVertical: 13, gap: 3 },
   shopName: { color: ink, fontSize: 18, fontFamily: 'Play' },
   off: { color: muted, textDecorationLine: 'line-through' },

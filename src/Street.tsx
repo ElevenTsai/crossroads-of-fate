@@ -16,6 +16,7 @@ export const ink = '#522c1a',
   coral = '#e84930',
   cream = '#fff7e7';
 
+const barrier = require('../assets/art/barrier.png');
 const maps = [
   null,
   require('../assets/art/map1.png'),
@@ -89,11 +90,13 @@ export function Street({
                 <Text numberOfLines={2} style={[s.name, { fontSize: 17 }]}>
                   {name}
                 </Text>
-                <View style={[s.count, off && s.gray]}>
-                  <Text style={s.number}>
-                    {off ? '×' : options.filter((x) => x.road === i).length}
-                  </Text>
-                </View>
+                {off ? (
+                  <Image source={barrier} resizeMode="contain" style={{ width: 44, height: 24 }} />
+                ) : (
+                  <View style={s.count}>
+                    <Text style={s.number}>{options.filter((x) => x.road === i).length}</Text>
+                  </View>
+                )}
               </Pressable>
             );
           })}
@@ -140,7 +143,7 @@ export function Street({
             <Image
               source={require('../assets/art/wood.png')}
               resizeMode="stretch"
-              style={[s.map, flip && { transform: [{ scaleX: -1 }] }, off && { opacity: 0.7 }]}
+              style={[s.map, flip && { transform: [{ scaleX: -1 }] }, off && { opacity: 0.88 }]}
             />
             <View style={[s.lettering, flip ? { right: '16%' } : { left: '16%' }]}>
               <Text
@@ -154,19 +157,19 @@ export function Street({
                       Math.min(22, h * 0.28, (width * 0.253 - 25) / Array.from(name).length),
                     ),
                   },
-                  off && { textDecorationLine: 'line-through' },
+                  off && { color: '#785644' },
                 ]}
               >
                 {name}
               </Text>
-              <View style={[s.count, off && s.gray]}>
-                <Text style={s.number}>{off ? '×' : count}</Text>
-              </View>
+              {!off && (
+                <View style={s.count}>
+                  <Text style={s.number}>{count}</Text>
+                </View>
+              )}
             </View>
             {off && (
-              <View style={s.barrier}>
-                <Text style={s.stripes}>◢ ◢ ◢</Text>
-              </View>
+              <Image accessible={false} source={barrier} resizeMode="contain" style={s.barrier} />
             )}
           </Pressable>
         );
@@ -262,13 +265,9 @@ const s = StyleSheet.create({
   gray: { backgroundColor: '#c6bfb2', borderColor: '#85796c' },
   barrier: {
     position: 'absolute',
-    bottom: 1,
-    backgroundColor: '#ffcb45',
-    borderColor: ink,
-    borderWidth: 1.5,
-    borderRadius: 5,
-    paddingHorizontal: 6,
+    width: '68%',
+    height: '46%',
+    bottom: '-5%',
     transform: [{ rotate: '-4deg' }],
   },
-  stripes: { fontSize: 15, color: ink },
 });

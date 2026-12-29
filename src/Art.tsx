@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 const art = {
+  selected: require('../assets/art/selected.png'),
   paint: require('../assets/art/paint.png'),
   grain: require('../assets/art/grain.png'),
   paper: require('../assets/art/paper.png'),

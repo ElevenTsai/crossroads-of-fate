@@ -1,3 +1,4 @@
+import { AppSwitch } from '../AppSwitch';
 import { Art, PaperFrame } from '../Art';
 import { useNetworkState } from 'expo-network';
 import { useWeather, WeatherPanel } from '../Weather';
@@ -13,7 +14,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
   useWindowDimensions,
@@ -90,11 +90,10 @@ function SettingSwitch({
   return (
     <View style={s.setting}>
       <Text style={[s.link, { flexShrink: 1 }]}>{label}</Text>
-      <Switch
+      <AppSwitch
         accessibilityLabel={label}
         value={value}
         disabled={disabled}
-        trackColor={{ true: '#e75336', false: '#c6ab93' }}
         onValueChange={(next) => {
           play('tap');
           change(next);
@@ -143,7 +142,12 @@ function AISwitch({ offline }: { offline: boolean }) {
     </>
   );
 }
-const modes = ['听天由命', '换换口味', '避开最近 2 次', '避开最近 3 次'];
+const modes = [
+  { name: '听天由命', hint: '每家机会相同，可以连着抽中。' },
+  { name: '换换口味', hint: '尽量跳过上次确认的店。' },
+  { name: '避开最近 2 次', hint: '尽量避开最近 2 次确认的店。' },
+  { name: '避开最近 3 次', hint: '尽量避开最近 3 次确认的店。' },
+];
 const dateText = (at: number) => new Date(at).toLocaleDateString('zh-CN');
 const buzz = () => {
   if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
@@ -439,7 +443,7 @@ export default function Home() {
                 >
                   <Text numberOfLines={1} adjustsFontSizeToFit style={s.note}>
                     {!bag ? '—　' : ''}
-                    {modes[list.avoid]} · {options.length} 家可选
+                    {modes[list.avoid].name} · {options.length} 家可选
                     {bag ? ' · 挎包 ' + bag : '　—'}
                   </Text>
                 </Pressable>
@@ -544,11 +548,11 @@ export default function Home() {
                 {panel === '抽取设置' && (
                   <>
                     <View style={s.choices}>
-                      {modes.map((m, i) => (
+                      {modes.map(({ name }, i) => (
                         <Pressable
-                          key={m}
+                          key={name}
                           accessibilityRole="radio"
-                          accessibilityState={{ checked: list.avoid === i }}
+                          aria-checked={list.avoid === i}
                           style={[s.choice, list.avoid === i && s.chosen]}
                           onPress={() => {
                             play('tap');
@@ -558,13 +562,25 @@ export default function Home() {
                             );
                           }}
                         >
-                          <Text style={[s.link, { fontSize: 17 }]}>
-                            {list.avoid === i ? '✓ ' : ''}
-                            {m}
+                          {list.avoid === i && <Art name="selected" />}
+                          <Text
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            style={[s.link, { fontSize: width < 350 ? 15 : 17, color: ink }]}
+                          >
+                            {name}
                           </Text>
                         </Pressable>
                       ))}
                     </View>
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={s.modeHint}
+                    >
+                      {modes[list.avoid].hint}
+                    </Text>
                     {(['fast', 'offline'] as const).map((key) => {
                       if (key === 'offline' && !available && !weatherEndpoint) return null;
                       const label = key === 'fast' ? '极速模式' : '离线模式';
@@ -870,7 +886,14 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#fffaebaa',
   },
-  chosen: { backgroundColor: '#ffe193', borderColor: '#ae5a28', transform: [{ rotate: '-1deg' }] },
+  chosen: { backgroundColor: 'transparent', borderWidth: 0 },
+  modeHint: {
+    fontSize: 16,
+    lineHeight: 22,
+    color: '#845737',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
   systemHeading: {
     flexDirection: 'row',
     alignItems: 'center',
