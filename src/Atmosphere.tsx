@@ -82,12 +82,20 @@ export function Sky({
 }
 
 // Two copies of a tile travel exactly one tile per loop, so the seam is invisible.
-function Precipitation({ weather, reduced }: Pick<Atmosphere, 'weather' | 'reduced'>) {
+export function Precipitation({
+  weather,
+  reduced,
+  skyHeight,
+}: Pick<Atmosphere, 'weather' | 'reduced'> & { skyHeight: number }) {
+  if (weather !== 'rain' && weather !== 'storm' && weather !== 'snow') return null;
   const snow = weather === 'snow',
     storm = weather === 'storm';
-  const count = snow ? 38 : storm ? 60 : 36;
+  const count = snow ? 46 : storm ? 72 : 44;
   return (
-    <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { top: -skyHeight, overflow: 'hidden' }]}
+    >
       {[0, 1].map((layer) => (
         <View
           key={layer}
@@ -123,7 +131,7 @@ function Precipitation({ weather, reduced }: Pick<Atmosphere, 'weather' | 'reduc
             {Array.from({ length: count * (reduced ? 1 : 2) }, (_, i) => {
               const seed = (i % count) + layer * 53;
               const size = 3 + layer * 2 + (seed % 3);
-              const left = `${10 + ((seed * seed * 13.71 + seed * 23.39) % 80)}%` as const;
+              const left = `${(seed * seed * 13.71 + seed * 23.39) % 100}%` as const;
               const top = `${((seed * 61.803) % 100) + (i >= count ? 100 : 0)}%` as const;
               if (snow && layer && seed % 4 === 0)
                 return (
@@ -180,7 +188,7 @@ const styles = StyleSheet.create({
   },
 });
 
-export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
+export function AtmosphereLayer({ weather, night }: Atmosphere) {
   const tint = weathers.find((w) => w.kind === weather)?.tint;
   return (
     <>
@@ -206,10 +214,6 @@ export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
             },
           ]}
         />
-      )}
-
-      {['snow', 'rain', 'storm'].includes(weather ?? '') && (
-        <Precipitation key={weather} weather={weather} reduced={reduced} />
       )}
     </>
   );

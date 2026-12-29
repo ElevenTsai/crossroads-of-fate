@@ -19,7 +19,13 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import { useId, useEffect, useState } from 'react';
-import { AtmosphereLayer, Moonlight, streetTint, type Atmosphere } from './Atmosphere';
+import {
+  AtmosphereLayer,
+  Moonlight,
+  Precipitation,
+  streetTint,
+  type Atmosphere,
+} from './Atmosphere';
 import { Kitten } from './Kitten';
 import { marker } from './roads';
 import type { List, Shop } from './engine';
@@ -132,15 +138,23 @@ type StreetProps = {
 };
 
 export function Street({ children, ...props }: React.PropsWithChildren<StreetProps>) {
-  const [paintingHeight, setPaintingHeight] = useState(0);
+  const [{ paintingHeight, skyHeight }, measureScene] = useState({
+    paintingHeight: 0,
+    skyHeight: 0,
+  });
   return (
     <View
-      style={{ flex: 1, overflow: 'hidden' }}
+      style={s.street}
       onLayout={({ nativeEvent: { layout } }) =>
-        setPaintingHeight(Math.max(layout.height, (layout.width * 1315) / 1196))
+        measureScene({
+          paintingHeight: Math.max(layout.height, (layout.width * 1315) / 1196),
+          skyHeight: layout.y,
+        })
       }
     >
       <Scenery count={props.list.roads.length} atmosphere={props.atmosphere} />
+      {/* One continuous layer from the top of the header to the bottom of the street. */}
+      <Precipitation key={props.atmosphere.weather} {...props.atmosphere} skyHeight={skyHeight} />
       <StreetControls {...props} paintingHeight={paintingHeight} />
       <View style={props.atmosphere.night && { backgroundColor: streetTint }}>{children}</View>
     </View>
@@ -300,6 +314,7 @@ function StreetControls({
   );
 }
 const s = StyleSheet.create({
+  street: { flex: 1, overflow: 'visible' },
   scene: { flex: 1, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   map: { width: '100%', height: '100%', position: 'absolute' },
   sign: {
