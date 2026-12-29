@@ -37,6 +37,32 @@ export function Art({
   );
 }
 
+// Keep both watercolor caps round as the list name changes width.
+export function PillFrame() {
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
+      <Image
+        accessible={false}
+        source={require('../assets/art/pill-left.png')}
+        resizeMode="stretch"
+        style={styles.cap}
+      />
+      <Image
+        accessible={false}
+        source={require('../assets/art/pill-middle.png')}
+        resizeMode="stretch"
+        style={{ flex: 1, height: '100%', marginHorizontal: -0.5 }}
+      />
+      <Image
+        accessible={false}
+        source={require('../assets/art/pill-right.png')}
+        resizeMode="stretch"
+        style={styles.cap}
+      />
+    </View>
+  );
+}
+
 // Keep the whole title on the top quarter of the 864 × 1152 paper.
 // Stretch only the middle 9/16, overlapping the edges to avoid pixel seams.
 export function PaperFrame({ children }: { children: ReactNode }) {
@@ -68,6 +94,7 @@ export function PaperFrame({ children }: { children: ReactNode }) {
   );
 }
 const styles = StyleSheet.create({
+  cap: { width: 21, height: '100%' },
   sheet: {
     width: '100%',
     maxWidth: 430,

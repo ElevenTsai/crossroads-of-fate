@@ -1,7 +1,8 @@
 import { defaultTheme, themeNames, themeNight, validTime, type Theme } from '../daylight';
 import { meal, nextMeal } from '../meal';
 import { AppSwitch } from '../AppSwitch';
-import { Art, PaperFrame } from '../Art';
+import Constants from 'expo-constants';
+import { Art, PaperFrame, PillFrame } from '../Art';
 import { useNetworkState } from 'expo-network';
 import { useWeather, WeatherPanel } from '../Weather';
 import { available, useFortune, weatherEndpoint, checkAI } from '../fortune';
@@ -536,6 +537,7 @@ export default function Home() {
                     show('切换清单');
                   }}
                 >
+                  <PillFrame />
                   <Text numberOfLines={1} style={s.pillText}>
                     {list.name} ▾
                   </Text>
@@ -728,6 +730,7 @@ export default function Home() {
               <ScrollView
                 key={panel}
                 style={s.sheetScroll}
+                showsVerticalScrollIndicator={panel !== '抽取设置'}
                 automaticallyAdjustKeyboardInsets
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ paddingBottom: 12 }}
@@ -878,6 +881,7 @@ export default function Home() {
                       action={() => show('昼夜模式')}
                     />
                     <SoundSettings />
+                    <Text style={s.version}>版本 {Constants.expoConfig?.version}</Text>
                   </>
                 )}
                 {panel === '切换清单' && (
@@ -1082,13 +1086,9 @@ const s = StyleSheet.create({
   },
   smallTitle: { fontFamily: 'Play', fontSize: 25, color: ink, flexShrink: 1 },
   pill: {
-    backgroundColor: '#fff8e6ed',
-    borderRadius: 30,
-    borderWidth: 1.6,
-    borderColor: ink,
     minHeight: 35,
     justifyContent: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     maxWidth: '85%',
     marginTop: 3,
   },
@@ -1192,6 +1192,7 @@ const s = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 6,
   },
+  version: { marginTop: 22, fontSize: 15, color: '#855d41', textAlign: 'center' },
   systemHeading: {
     flexDirection: 'row',
     alignItems: 'center',
