@@ -1,4 +1,4 @@
-import { Art } from '../Art';
+import { Art, PaperFrame } from '../Art';
 import { useNetworkState } from 'expo-network';
 import { useWeather, WeatherPanel } from '../Weather';
 import { available, useFortune, weatherEndpoint, checkAI } from '../fortune';
@@ -50,22 +50,28 @@ function Button({
         action();
       }}
       style={({ pressed }) => [
-        s.tap,
+        !primary && s.tap,
         sheet && s.option,
         sheet && label.startsWith('✓') && s.checked,
         primary && s.primary,
         pressed && { opacity: 0.75 },
       ]}
     >
-      {primary && (
+      {primary ? (
         <>
           <Art name="paint" />
-          <Art name="paw" size={28} light />
+          <View style={s.primaryContent}>
+            <Art name="paw" size={28} light />
+            <Text adjustsFontSizeToFit numberOfLines={1} style={s.primaryText}>
+              {label}
+            </Text>
+          </View>
         </>
+      ) : (
+        <Text adjustsFontSizeToFit numberOfLines={lines} style={s.link}>
+          {label}
+        </Text>
       )}
-      <Text adjustsFontSizeToFit numberOfLines={lines} style={primary ? s.primaryText : s.link}>
-        {label}
-      </Text>
     </Pressable>
   );
 }
@@ -482,8 +488,7 @@ export default function Home() {
       <Modal visible={!!panel} transparent animationType="fade" onRequestClose={() => show('')}>
         <View style={s.shade}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => show('')} />
-          <View style={s.sheet}>
-            <Art name="paper" />
+          <PaperFrame>
             <View style={s.bar}>
               <View style={s.sheetHeading}>
                 <Art
@@ -502,6 +507,8 @@ export default function Home() {
             </View>
             <InsideSheet.Provider value={true}>
               <ScrollView
+                key={panel}
+                style={s.sheetScroll}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ paddingBottom: 12 }}
               >
@@ -739,7 +746,7 @@ export default function Home() {
                 )}
               </ScrollView>
             </InsideSheet.Provider>
-          </View>
+          </PaperFrame>
         </View>
       </Modal>
     </SafeAreaView>
@@ -795,8 +802,17 @@ const s = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 8,
   },
-  primary: { flexDirection: 'row', gap: 12, height: 68, marginHorizontal: 14, paddingBottom: 6 },
-  primaryText: { fontSize: 31, fontFamily: 'Play', color: '#fff9ea' },
+  primary: { alignSelf: 'center', width: '92%', height: 68, justifyContent: 'center' },
+  primaryContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingBottom: 6,
+    paddingLeft: 8,
+    paddingRight: 0,
+  },
+  primaryText: { flexShrink: 1, fontSize: 31, fontFamily: 'Play', color: '#fff9ea' },
   link: {
     fontSize: 19,
     fontFamily: 'Play',
@@ -825,7 +841,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     padding: 18,
   },
-  sheetHeading: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 10 },
+  sheetHeading: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 6 },
   choices: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -853,14 +869,11 @@ const s = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: '#d7aa7080',
   },
-  sheet: {
-    width: '100%',
-    maxWidth: 430,
-    maxHeight: '80%',
-    paddingHorizontal: 23,
-    paddingTop: 54,
-    paddingBottom: 36,
-    minHeight: 260,
+  sheetScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 0,
+    overflow: 'hidden',
   },
   row: { color: ink, fontSize: 18, lineHeight: 28, padding: 8 },
 });
