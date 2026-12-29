@@ -4,13 +4,14 @@ import { Text } from 'react-native';
 import type { List, RecordItem, Round } from './engine';
 
 export const day = (at = Date.now()) => new Date(at).toDateString();
-export type Picked = RecordItem & { count: number; roadName: string };
+export type Picked = RecordItem & { count: number; roadName: string; again?: boolean };
 type Journal = { date: string; round: Round; history: RecordItem[]; pending?: Picked };
 type Data = {
   lists: List[];
   activeId: string;
   journals: Record<string, Journal>;
   fast: boolean;
+  ai?: boolean;
 };
 export const empty = (): Round => ({ blocked: [], skipped: [] });
 const places = [

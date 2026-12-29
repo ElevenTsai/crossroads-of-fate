@@ -1,3 +1,4 @@
+import { available, useFortune } from '../fortune';
 import { SoundSettings, useSound, type Effect } from '../Audio';
 import { useEffect, useEffectEvent, useState } from 'react';
 import {
@@ -63,6 +64,7 @@ export default function Home() {
   const [panel, show] = useState('');
   const [visible, reveal] = useState(false);
   const [moving, animate] = useState<Shop>();
+  const fortune = useFortune(data.ai && (visible || moving) ? pending : undefined);
   const [warning, warn] = useState<Round>();
   const [reduce, setReduce] = useState(false);
   const [, refresh] = useState(0);
@@ -131,6 +133,7 @@ export default function Home() {
       shop,
       at: Date.now(),
       count: choices.length,
+      again: !!pending,
       roadName: shop.road === null ? '' : list.roads[shop.road],
     };
     update({ round: next, pending: result });
@@ -193,7 +196,11 @@ export default function Home() {
               <Button sound="paper" label="详情" action={() => show('这次怎么选的')} />
             </View>
             <Image
-              style={{ width: '100%', height: Math.min(width, 520) * 1.09, flexShrink: 1 }}
+              style={{
+                width: '100%',
+                height: Math.min(width, 520) * 1.09,
+                flexShrink: 1,
+              }}
               resizeMode="cover"
               source={require('../../assets/arrival.png')}
             />
@@ -211,7 +218,11 @@ export default function Home() {
                 {pending.shop.name}
               </Text>
               <Text style={s.note}>
-                {previous ? '上次选它是 ' + dateText(previous.at) : '小岔第一次带你来这里'}
+                {fortune
+                  ? 'AI · ' + fortune
+                  : previous
+                    ? '上次选它是 ' + dateText(previous.at)
+                    : '小岔第一次带你来这里'}
               </Text>
               <Button primary label="好，出发！" action={() => confirm(pending.shop)} />
               <View style={s.bar}>
@@ -340,7 +351,11 @@ export default function Home() {
           <View style={s.sheet}>
             <View style={s.bar}>
               <Text style={s.smallTitle}>{panel}</Text>
-              <Button sound="tap" label="关闭" action={() => show('')} />
+              <Button
+                sound="tap"
+                label={panel === '本轮候选' ? '完成' : '关闭'}
+                action={() => show('')}
+              />
             </View>
             <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
               {panel === '抽取设置' && (
@@ -367,6 +382,19 @@ export default function Home() {
                     label={'极速模式 · ' + (data.fast ? '已开启' : '已关闭')}
                     action={() => save({ ...data, fast: !data.fast })}
                   />
+                  {available && (
+                    <>
+                      <Button
+                        sound="tap"
+                        label={'小岔多说一句 · AI ' + (data.ai ? '已开启' : '已关闭')}
+                        action={() => save({ ...data, ai: !data.ai })}
+                      />
+                      <Text style={s.note}>
+                        开启后仅发送时段和是否重抽，由 DeepSeek
+                        配出发语。店名和足迹留在本机，断网照常抽。
+                      </Text>
+                    </>
+                  )}
                   <SoundSettings />
                   <Button label="重新开始本轮" action={reset} />
                 </>
@@ -429,7 +457,8 @@ export default function Home() {
                 ))}
               {panel === '这次怎么选的' && pending && (
                 <Text style={s.row}>
-                  从 {pending.count} 家候选店中等概率选出，每家概率为 1/{pending.count}
+                  从 {pending.count} 家候选店中等概率选出，每家概率为 1/
+                  {pending.count}
                   。先选店，再点亮对应的路。只有确认后才会计入足迹。
                 </Text>
               )}
@@ -455,24 +484,43 @@ export default function Home() {
               )}
               {panel === '本轮候选' && (
                 <>
-                  <Text style={s.note}>点店名可以本轮跳过它。挎包里的店还没有指定路牌。</Text>
-                  {options.map((o) => (
-                    <Button
-                      sound="block"
-                      key={o.id}
-                      lines={2}
-                      label={
-                        (o.road === null ? '挎包' : list.roads[o.road]) + ' · ' + o.name + '  ×'
-                      }
-                      action={() => {
-                        update({
-                          round: { ...round, skipped: [...round.skipped, o.id] },
-                          pending: pending?.shop.id === o.id ? undefined : pending,
-                        });
-                        show('');
-                      }}
-                    />
-                  ))}
+                  <Text style={s.note}>还剩 {options.length} 家 · 可连续跳过，再点恢复</Text>
+                  {list.shops
+                    .filter(
+                      (o) =>
+                        options.includes(o) ||
+                        (o.enabled &&
+                          round.skipped.includes(o.id) &&
+                          (o.road === null || !blocked.includes(o.road))),
+                    )
+                    .map((o) => {
+                      const removed = round.skipped.includes(o.id);
+                      return (
+                        <Button
+                          key={o.id}
+                          lines={2}
+                          sound={removed ? 'open' : 'block'}
+                          label={
+                            (removed ? '↶ 恢复 · ' : '') +
+                            (o.road === null ? '挎包' : list.roads[o.road]) +
+                            ' · ' +
+                            o.name +
+                            (removed ? '' : '  ×')
+                          }
+                          action={() =>
+                            update({
+                              round: {
+                                ...round,
+                                skipped: removed
+                                  ? round.skipped.filter((id) => id !== o.id)
+                                  : [...round.skipped, o.id],
+                              },
+                              pending: pending?.shop.id === o.id ? undefined : pending,
+                            })
+                          }
+                        />
+                      );
+                    })}
                   <Button label="重新开始本轮" action={reset} />
                 </>
               )}
@@ -495,7 +543,13 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 8,
   },
-  title: { fontFamily: 'Play', fontSize: 30, color: ink, flexShrink: 1, textAlign: 'center' },
+  title: {
+    fontFamily: 'Play',
+    fontSize: 30,
+    color: ink,
+    flexShrink: 1,
+    textAlign: 'center',
+  },
   smallTitle: { fontFamily: 'Play', fontSize: 25, color: ink, flexShrink: 1 },
   pill: {
     borderRadius: 30,
@@ -508,7 +562,12 @@ const s = StyleSheet.create({
     marginTop: 3,
   },
   pillText: { color: ink, fontFamily: 'Play', fontSize: 19 },
-  tap: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 8 },
+  tap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 8,
+  },
   primary: {
     backgroundColor: '#f35439',
     borderRadius: 42,
@@ -519,7 +578,12 @@ const s = StyleSheet.create({
     marginVertical: 4,
   },
   primaryText: { fontSize: 26, fontFamily: 'Play', color: '#fff9ea' },
-  link: { fontSize: 19, fontWeight: '700', color: '#954429', textAlign: 'center' },
+  link: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: '#954429',
+    textAlign: 'center',
+  },
   result: { paddingHorizontal: 20, paddingVertical: 12, gap: 7 },
   red: { fontFamily: 'Play', fontSize: 21, textAlign: 'center', color: coral },
   big: { fontSize: 42, color: ink, textAlign: 'center', fontFamily: 'Play' },
