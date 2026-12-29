@@ -42,22 +42,23 @@ export function Sky({ weather }: { weather?: string }) {
   );
 }
 
-const wash: Record<string, string> = {
-  clear: '#ffda611c',
-  cloud: '#b6cfe72e',
-  overcast: '#667ba64a',
-  fog: '#f3f4ef75',
-  rain: '#527fa352',
-  storm: '#414c7b73',
-  snow: '#deefff80',
-};
+export const weathers = [
+  { kind: 'clear', name: '晴天', tint: '#ffda611c' },
+  { kind: 'cloud', name: '多云', tint: '#b6cfe72e' },
+  { kind: 'overcast', name: '阴天', tint: '#667ba64a' },
+  { kind: 'fog', name: '雾天', tint: '#f3f4ef75' },
+  { kind: 'rain', name: '雨天', tint: '#527fa352' },
+  { kind: 'storm', name: '雷雨', tint: '#414c7b73' },
+  { kind: 'snow', name: '雪天', tint: '#deefff80' },
+] as const;
 
 function WeatherWash({ kind, sky = false }: { kind?: string; sky?: boolean }) {
-  if (!kind || !wash[kind]) return null;
+  const effect = weathers.find((item) => item.kind === kind);
+  if (!effect) return null;
   const snow = kind === 'snow';
   const wet = kind === 'rain' || kind === 'storm';
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: wash[kind] }]}>
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: effect.tint }]}>
       {!sky &&
         (wet || snow) &&
         Array.from({ length: snow ? 48 : 35 }, (_, i) => {

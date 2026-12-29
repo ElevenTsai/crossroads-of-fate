@@ -25,7 +25,7 @@ import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { draw, pool, Round, Shop } from '../engine';
 import { day, empty, Picked, useGame } from '../state';
-import { Sky, Street, ink, coral, cream } from '../Street';
+import { Sky, Street, weathers, ink, coral, cream } from '../Street';
 
 const InsideSheet = createContext(false);
 function Button({
@@ -166,6 +166,9 @@ export default function Home() {
   const offline =
     !!data.offline || network.isConnected === false || network.isInternetReachable === false;
   const weather = useWeather(now, offline ? undefined : data.weather);
+  // Preview only the illustration. Keep live weather for the result and AI.
+  const [preview, setPreview] = useState<(typeof weathers)[number]>();
+  const sceneWeather = preview?.kind ?? weather.kind;
   const fortune = useFortune(
     !offline && data.ai && (visible || moving) ? pending : undefined,
     weather.kind,
@@ -391,7 +394,7 @@ export default function Home() {
           <>
             <View style={s.fill}>
               <View style={[s.head, { paddingTop: insets.top + 3 }]}>
-                <Sky weather={weather.kind} />
+                <Sky weather={sceneWeather} />
                 <View style={s.bar}>
                   <Pressable
                     accessibilityRole="button"
@@ -436,7 +439,7 @@ export default function Home() {
                 </Pressable>
               </View>
               <Street
-                weather={weather.kind}
+                weather={sceneWeather}
                 list={list}
                 options={options}
                 blocked={blocked}
@@ -447,17 +450,35 @@ export default function Home() {
             <View>
               <View pointerEvents="none" style={s.paperFade} />
               <View style={s.footer}>
-                {!!weather.summary && (
-                  <Pressable
-                    accessibilityRole="button"
-                    style={s.weather}
-                    onPress={() => show('出门天气')}
-                  >
-                    <Text style={s.hint} numberOfLines={1} adjustsFontSizeToFit>
-                      {weather.summary}
-                      {weather.tip ? ' · ' + weather.tip : ''} ›
-                    </Text>
-                  </Pressable>
+                {preview ? (
+                  <View style={s.previewBar}>
+                    <Button
+                      sound="paper"
+                      label={'预览 · ' + preview.name + ' ▾'}
+                      action={() => show('天气预览')}
+                    />
+                    <Button
+                      sound="tap"
+                      label="下一种"
+                      action={() =>
+                        setPreview(weathers[(weathers.indexOf(preview) + 1) % weathers.length])
+                      }
+                    />
+                    <Button sound="tap" label="退出" action={() => setPreview(undefined)} />
+                  </View>
+                ) : (
+                  !!weather.summary && (
+                    <Pressable
+                      accessibilityRole="button"
+                      style={s.weather}
+                      onPress={() => show('出门天气')}
+                    >
+                      <Text style={s.hint} numberOfLines={1} adjustsFontSizeToFit>
+                        {weather.summary}
+                        {weather.tip ? ' · ' + weather.tip : ''} ›
+                      </Text>
+                    </Pressable>
+                  )
                 )}
                 {(pending || restricted) && !moving ? (
                   <View style={s.status}>
@@ -598,6 +619,38 @@ export default function Home() {
                     }}
                   />
                 )}
+                {panel === '天气预览' && (
+                  <>
+                    <View style={s.choices}>
+                      {weathers.map((item) => (
+                        <Pressable
+                          key={item.kind}
+                          accessibilityRole="radio"
+                          aria-checked={preview === item}
+                          style={[s.choice, preview === item && s.chosen]}
+                          onPress={() => {
+                            play('tap');
+                            setPreview(item);
+                            reveal(false);
+                            show('');
+                          }}
+                        >
+                          {preview === item && <Art name="selected" />}
+                          <Text style={[s.link, { color: ink }]}>{item.name}</Text>
+                        </Pressable>
+                      ))}
+                      <Button
+                        label={preview ? '退出预览' : '返回设置'}
+                        sound="tap"
+                        action={() => {
+                          setPreview(undefined);
+                          show(preview ? '' : '抽取设置');
+                        }}
+                      />
+                    </View>
+                    <Text style={s.modeHint}>只改变路口画面，不影响真实天气和 AI 建议。</Text>
+                  </>
+                )}
                 {panel === '抽取设置' && (
                   <>
                     <View style={s.choices}>
@@ -665,6 +718,11 @@ export default function Home() {
                         action={() => show('出门天气')}
                       />
                     )}
+                    <Button
+                      sound="paper"
+                      label={'天气预览' + (preview ? ' · ' + preview.name : '') + ' ›'}
+                      action={() => show('天气预览')}
+                    />
                     <Button label="重新开始本轮" action={reset} />
                     <View style={s.systemHeading}>
                       <Art name="gear" size={22} />
@@ -846,6 +904,7 @@ const s = StyleSheet.create({
     borderRadius: 3,
     transform: [{ rotate: '-2deg' }],
   },
+  previewBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
   weather: { height: 28, justifyContent: 'center' },
   status: { height: 39, justifyContent: 'center' },
   option: {
