@@ -4,21 +4,16 @@ import Svg, { Path } from 'react-native-svg';
 import { Art, PillFrame, PaperFrame } from './Art';
 import { useSound, type Effect } from './Audio';
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { marker, maxStreetRoads, remapRoads } from './roads';
-import type { List, Shop } from './engine';
+import { preferences, type ShopTag, type List, type Shop } from './engine';
+import labels from './wishes.json';
 
 type Props = {
   lists: List[];
   activeId: string;
   blocked: number[];
+  skipped: string[];
   available: number;
   onChange: (lists: List[], activeId: string, paused?: number[]) => void;
   onClose: () => void;
@@ -358,6 +353,7 @@ function ShopEditor({
   save: (shops: Shop[]) => void;
 }) {
   const [text, setText] = useState(shop?.name ?? '');
+  const [tags, setTags] = useState<ShopTag[]>(shop?.tags ?? []);
   const [road, setRoad] = useState<number | null>(shop?.road ?? null);
   const existing = new Set(
     list.shops.filter((item) => item.id !== shop?.id).map((item) => item.name.trim()),
@@ -373,11 +369,19 @@ function ShopEditor({
     if (!names.length) return;
     if (shop) {
       save(
-        list.shops.map((item) => (item.id === shop.id ? { ...shop, name: names[0], road } : item)),
+        list.shops.map((item) =>
+          item.id === shop.id ? { ...shop, name: names[0], road, tags } : item,
+        ),
       );
     } else {
       const prefix = 'shop-' + Date.now() + '-';
-      const additions = names.map((name, i) => ({ id: prefix + i, name, road, enabled: true }));
+      const additions = names.map((name, i) => ({
+        id: prefix + i,
+        name,
+        road,
+        enabled: true,
+        tags,
+      }));
       save([...additions, ...list.shops]);
     }
   }
@@ -417,6 +421,22 @@ function ShopEditor({
           </View>
           <Text style={s.note}>挎包里的店照常参与抽取，临时封路不会影响它们。</Text>
         </View>
+        <View style={s.card}>
+          <Text style={s.label}>心愿标签 · 选填</Text>
+          <View style={s.wrap}>
+            {([...preferences, 'inside', 'noodles'] as const).map((tag) => (
+              <Chip
+                key={tag}
+                label={tag === 'noodles' ? '面食' : tag === 'inside' ? '园区内' : labels[tag]}
+                selected={tags.includes(tag)}
+                onPress={() =>
+                  setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag])
+                }
+              />
+            ))}
+          </View>
+          {names.length > 1 && <Text style={s.note}>标签会用在这批新店上。</Text>}
+        </View>
         <Action
           label={shop ? '保存店铺' : names.length ? `添加 ${names.length} 家店` : '添加店铺'}
           disabled={!names.length}
@@ -434,7 +454,15 @@ function ShopEditor({
   );
 }
 
-export default function Lists({ lists, activeId, blocked, available, onChange, onClose }: Props) {
+export default function Lists({
+  lists,
+  activeId,
+  blocked,
+  skipped,
+  available,
+  onChange,
+  onClose,
+}: Props) {
   const { play } = useSound();
   const [editor, setEditor] = useState<Editor | null>(null);
   const list = lists.find((item) => item.id === activeId) ?? lists[0];
@@ -525,7 +553,8 @@ export default function Lists({ lists, activeId, blocked, available, onChange, o
                           {shop.road === null ? '小岔的挎包' : list.roads[shop.road]}
                           {!shop.enabled
                             ? ' · 已停用'
-                            : shop.road !== null && blocked.includes(shop.road)
+                            : skipped.includes(shop.id) ||
+                                (shop.road !== null && blocked.includes(shop.road))
                               ? ' · 本轮跳过'
                               : ''}
                         </Text>

@@ -19,6 +19,7 @@ export default function Manage() {
         lists={data.lists}
         activeId={data.activeId}
         blocked={journal.round.blocked}
+        skipped={journal.round.skipped}
         available={pool(list, journal.history, journal.round).length}
         onChange={change}
         onClose={() => router.dismissTo('/')}

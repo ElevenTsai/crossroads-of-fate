@@ -6,7 +6,13 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import type { List, RecordItem, Round } from './engine';
 
 export const day = (at = Date.now()) => new Date(at).toDateString();
-export type Picked = RecordItem & { count: number; roadName: string; again?: boolean };
+export type Picked = RecordItem & {
+  count: number;
+  roadName: string;
+  again?: boolean;
+  roadOnly?: boolean;
+  chance?: string;
+};
 type Journal = { date: string; round: Round; history: RecordItem[]; pending?: Picked };
 type Data = {
   lists: List[];
@@ -77,17 +83,6 @@ export function useGame() {
   function update(patch: Partial<Journal>) {
     save({ ...data, journals: { ...data.journals, [list.id]: { ...journal, ...patch } } });
   }
-  function toggleRoad(index: number) {
-    const { round, pending } = journal;
-    const closed = round.blocked.includes(index);
-    update({
-      round: {
-        ...round,
-        blocked: closed ? round.blocked.filter((n) => n !== index) : [...round.blocked, index],
-      },
-      pending: !closed && pending?.shop.road === index ? undefined : pending,
-    });
-  }
   function change(lists: List[], activeId: string, blocked?: number[]) {
     const journals = { ...data.journals };
     if (blocked) {
@@ -115,5 +110,5 @@ export function useGame() {
     }
     save({ ...data, lists, activeId, journals });
   }
-  return { data, save, list, journal, update, change, toggleRoad };
+  return { data, save, list, journal, update, change };
 }

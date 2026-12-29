@@ -132,7 +132,7 @@ type StreetProps = {
   list: List;
   options: Shop[];
   blocked: number[];
-  toggle: (i: number) => void;
+  openRoad: (i: number) => void;
   target?: Shop;
   atmosphere: Atmosphere;
 };
@@ -165,7 +165,7 @@ function StreetControls({
   list,
   options,
   blocked,
-  toggle,
+  openRoad,
   target,
   atmosphere,
   paintingHeight,
@@ -226,9 +226,9 @@ function StreetControls({
               <Pressable
                 key={i}
                 accessibilityRole="button"
-                accessibilityLabel={(off ? '恢复' : '跳过') + name}
+                accessibilityLabel={'查看路牌·' + name}
                 disabled={!!target}
-                onPress={() => toggle(i)}
+                onPress={() => openRoad(i)}
                 style={[s.board, s.card, off && s.gray, target?.road === i && s.chosen]}
               >
                 <Text numberOfLines={2} style={[s.name, { fontSize: 17 }]}>
@@ -273,9 +273,9 @@ function StreetControls({
           <Pressable
             key={i}
             accessibilityRole="button"
-            accessibilityLabel={(off ? '恢复' : '跳过') + name}
+            accessibilityLabel={'查看路牌·' + name}
             disabled={!!target}
-            onPress={() => toggle(i)}
+            onPress={() => openRoad(i)}
             style={({ pressed }) => [
               s.sign,
               { left: x - 16.5 + '%', height: h, top: Math.max(0, foot - h) },

@@ -15,7 +15,7 @@ const devEndpoint = __DEV__
       ? 'http://' + host + '/api/fortune'
       : ''
   : '';
-const endpoint = process.env.EXPO_PUBLIC_FORTUNE_URL || devEndpoint;
+export const endpoint = process.env.EXPO_PUBLIC_FORTUNE_URL || devEndpoint;
 export const weatherEndpoint =
   process.env.EXPO_PUBLIC_WEATHER_URL || devEndpoint.replace('/api/fortune', '/api/weather');
 export const available = !!endpoint;
