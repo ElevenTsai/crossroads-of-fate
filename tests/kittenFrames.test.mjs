@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { motions, sheet } from '../src/kittenFrames.ts';
+import { motions, nextPose, sheet } from '../src/kittenFrames.ts';
 
 const files = ['cat', 'cat-wave', 'cat-wash', 'cat-rice'];
 test('每个姿势用四帧完成短动作，回到静止帧', () => {
@@ -26,4 +26,16 @@ test('原画尺寸与裁切一致，各帧脚掌位于对应象限', () => {
       assert.ok(y + sheet.cellHeight - sheet.footY <= sheet.height);
     });
   });
+});
+
+test('任意起始姿势连续轻点两轮，按想一想、挥挥爪、舔舔爪、抱饭团的顺序循环', () => {
+  const order = [...files, ...files, ...files];
+  for (let start = 0; start < files.length; start++) {
+    let index = start;
+    for (let tap = 1; tap <= files.length * 2; tap++) {
+      index = nextPose(index);
+      assert.equal(files[index], order[start + tap]);
+    }
+    assert.equal(index, start);
+  }
 });

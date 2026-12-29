@@ -50,3 +50,7 @@ export const motions = [
     beat: 125,
   },
 ] as const;
+
+export function nextPose(index: number) {
+  return (index + 1) % motions.length;
+}

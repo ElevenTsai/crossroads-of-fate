@@ -8,7 +8,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { motions, sheet } from './kittenFrames';
+import { motions, nextPose, sheet } from './kittenFrames';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { useSound } from './Audio';
 
@@ -21,14 +21,25 @@ const poses = [
 
 // The only JS timer is the pause between gestures. The UI thread advances
 // discrete hand-drawn frames, with no per-frame React render or image swap.
-function Pose({ index, height, active }: { index: number; height: number; active: boolean }) {
-  const [ready, loaded] = useState(false);
+function Pose({
+  index,
+  height,
+  active,
+  visible,
+  onLoad,
+}: {
+  index: number;
+  height: number;
+  active: boolean;
+  visible: boolean;
+  onLoad: () => void;
+}) {
   const { feet, action, beat } = motions[index];
   const scale = height / sheet.cellHeight;
   const started = useRef(false);
   const progress = useSharedValue(0);
   useEffect(() => {
-    if (!ready || !active) return;
+    if (!active) return;
     let timer: ReturnType<typeof setTimeout>;
     function gesture(short: boolean) {
       progress.value = 0;
@@ -51,7 +62,7 @@ function Pose({ index, height, active }: { index: number; height: number; active
       cancelAnimation(progress);
       progress.value = 0;
     };
-  }, [ready, active, progress, action, beat]);
+  }, [active, progress, action, beat]);
 
   const frame = useAnimatedStyle(() => {
     const t = progress.value;
@@ -65,10 +76,10 @@ function Pose({ index, height, active }: { index: number; height: number; active
     };
   });
   return (
-    <View pointerEvents="none" style={s.window}>
+    <View pointerEvents="none" style={[s.window, !visible && { opacity: 0 }]}>
       <Animated.Image
         accessible={false}
-        onLoad={() => loaded(true)}
+        onLoad={onLoad}
         fadeDuration={0}
         source={poses[index].image}
         resizeMode="stretch"
@@ -100,6 +111,9 @@ export function Kitten({
 }) {
   const { play } = useSound();
   const [index, setIndex] = useState(() => Math.floor(Math.random() * poses.length));
+  const requested = useRef(index);
+  const [loaded, setLoaded] = useState<number | null>(null);
+  const visible = loaded ?? index;
   const pose = poses[index];
   const focused = useIsFocused();
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
@@ -109,22 +123,36 @@ export function Kitten({
   }, []);
   const active = focused && foreground && !paused && !moving;
   function changePose() {
-    const next = (index + 1 + Math.floor(Math.random() * (poses.length - 1))) % poses.length;
+    // Multiple taps can arrive before React commits the previous one.
+    const next = nextPose(requested.current);
+    requested.current = next;
     setIndex(next);
     play(poses[next].sound);
   }
   return (
     <Pressable
       accessibilityLabel={'小岔，' + pose.name}
-      accessibilityHint="轻点切换姿势"
+      accessibilityHint="轻点切换到下一个姿势"
       accessibilityRole="button"
       disabled={moving}
       onPress={changePose}
       style={{ height, aspectRatio: sheet.cellWidth / sheet.cellHeight }}
     >
       <View style={s.shadow} />
-      <Pose key={index} index={index} height={height} active={active} />
-      {(moving || index === 0) && (
+      {/* Keep the previous sheet visible only until the requested one is decoded. */}
+      {(visible === index ? [index] : [visible, index]).map((i) => (
+        <Pose
+          key={i}
+          index={i}
+          height={height}
+          visible={i === visible}
+          active={active && i === index && i === loaded}
+          onLoad={() => {
+            if (requested.current === i) setLoaded(i);
+          }}
+        />
+      ))}
+      {(moving || visible === 0) && (
         <Text
           style={[
             s.question,

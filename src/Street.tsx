@@ -11,13 +11,8 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import { useId, useEffect, useState } from 'react';
-import {
-  AtmosphereLayer,
-  Moonlight,
-  Precipitation,
-  streetTint,
-  type Atmosphere,
-} from './Atmosphere';
+import { AtmosphereLayer, Moonlight, streetTint, type Atmosphere } from './Atmosphere';
+import { Precipitation } from './Precipitation';
 import { Kitten } from './Kitten';
 import { marker, signLayout } from './roads';
 import type { List, Shop } from './engine';
@@ -25,7 +20,6 @@ export const ink = '#522c1a',
   coral = '#e84930',
   cream = '#fff7e7';
 
-const barrier = require('../assets/art/barrier.png');
 const maps = [
   null,
   require('../assets/art/map1.png'),
@@ -89,21 +83,26 @@ function Signpost({ flip, off }: { flip: boolean; off: boolean }) {
   );
 }
 
-function CountStamp({ count, size = 23 }: { count: number; size?: number }) {
+// A paused road keeps its place on the board, distinct from a road with zero shops.
+function RoadStamp({ count, size = 23 }: { count: number | null; size?: number }) {
+  const label = count === null ? '休' : String(count);
   return (
     <View style={[s.count, { width: size, height: size }]}>
       <Image
         accessible={false}
         source={require('../assets/art/count.png')}
         resizeMode="contain"
-        style={s.map}
+        style={[s.map, count === null && s.restStamp]}
       />
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        style={[s.number, { fontSize: size * (count > 99 ? 0.39 : count > 9 ? 0.54 : 0.65) }]}
+        style={[
+          s.number,
+          { fontSize: size * (label.length > 2 ? 0.39 : label.length > 1 ? 0.54 : 0.65) },
+        ]}
       >
-        {count}
+        {label}
       </Text>
     </View>
   );
@@ -178,6 +177,11 @@ function StreetControls({
   }, [motion, target]);
   const size = list.roads.length;
   const layout = maps[size];
+  const counts = Array<number>(size).fill(0);
+  for (const { road } of options) {
+    if (road !== null && road >= 0 && road < size) counts[road]++;
+  }
+  const pausedRoads = new Set(blocked);
   const direction = target?.road == null ? undefined : jumps[marker(size, target.road)];
 
   // Keep the paws on the paving above the lower flower beds.
@@ -218,12 +222,13 @@ function StreetControls({
       <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
         <ScrollView key={list.id} style={s.directory} contentContainerStyle={s.cards}>
           {list.roads.map((name, i) => {
-            const off = blocked.includes(i);
+            const off = pausedRoads.has(i);
             return (
               <Pressable
                 key={i}
                 accessibilityRole="button"
                 accessibilityLabel={'查看路牌·' + name}
+                accessibilityValue={{ text: off ? '本轮已暂停' : counts[i] + ' 家可选' }}
                 disabled={!!target}
                 onPress={() => openRoad(i)}
                 style={[s.board, s.card, off && s.gray, target?.road === i && s.chosen]}
@@ -231,11 +236,7 @@ function StreetControls({
                 <Text numberOfLines={2} style={[s.name, { fontSize: 17 }]}>
                   {name}
                 </Text>
-                {off ? (
-                  <Image source={barrier} resizeMode="contain" style={{ width: 44, height: 24 }} />
-                ) : (
-                  <CountStamp count={options.filter((x) => x.road === i).length} />
-                )}
+                <RoadStamp count={off ? null : counts[i]} />
               </Pressable>
             );
           })}
@@ -252,13 +253,13 @@ function StreetControls({
         const h = frame.height;
         const badge = Math.min(36, Math.max(17, Math.min(h * 0.31, frame.width * 0.19)));
         const flip = arrow === '→' || arrow === '↘' || arrow === '↗';
-        const off = blocked.includes(i);
-        const count = options.filter((x) => x.road === i).length;
+        const off = pausedRoads.has(i);
         return (
           <Pressable
             key={i}
             accessibilityRole="button"
             accessibilityLabel={'查看路牌·' + name}
+            accessibilityValue={{ text: off ? '本轮已暂停' : counts[i] + ' 家可选' }}
             disabled={!!target}
             onPress={() => openRoad(i)}
             style={({ pressed }) => [s.sign, frame, pressed && { opacity: 0.75 }]}
@@ -285,11 +286,8 @@ function StreetControls({
               >
                 {name}
               </Text>
-              {!off && <CountStamp count={count} size={badge} />}
+              <RoadStamp count={off ? null : counts[i]} size={badge} />
             </View>
-            {off && (
-              <Image accessible={false} source={barrier} resizeMode="contain" style={s.barrier} />
-            )}
           </Pressable>
         );
       })}
@@ -346,11 +344,5 @@ const s = StyleSheet.create({
   count: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   number: { color: cream, textAlign: 'center', includeFontPadding: false },
   gray: { backgroundColor: '#c6bfb2', borderColor: '#85796c' },
-  barrier: {
-    position: 'absolute',
-    width: '68%',
-    height: '46%',
-    bottom: '-5%',
-    transform: [{ rotate: '-4deg' }],
-  },
+  restStamp: { tintColor: '#485d70' },
 });

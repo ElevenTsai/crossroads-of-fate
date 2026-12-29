@@ -1,176 +1,56 @@
-import { Text } from './Typography';
+import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
 export const weathers = [
-  { kind: 'clear', name: '晴天', tint: undefined },
-  { kind: 'cloud', name: '多云', tint: '#8fb8e341' },
-  { kind: 'overcast', name: '阴天', tint: '#52618668' },
-  { kind: 'fog', name: '雾天', tint: '#dfebea80' },
-  { kind: 'rain', name: '雨天', tint: '#35679669' },
-  { kind: 'storm', name: '雷雨', tint: '#30285793' },
-  { kind: 'snow', name: '雪天', tint: '#deefff80' },
+  { kind: 'clear', sky: 0, name: '晴天', tint: undefined },
+  { kind: 'cloud', sky: 1, name: '多云', tint: '#8fb8e341' },
+  { kind: 'overcast', sky: 2, name: '阴天', tint: '#52618668' },
+  { kind: 'fog', sky: 3, name: '雾天', tint: '#dfebea80' },
+  { kind: 'rain', sky: 4, name: '雨天', tint: '#35679669' },
+  { kind: 'storm', sky: 5, name: '雷雨', tint: '#30285793' },
+  { kind: 'snow', sky: 6, name: '雪天', tint: '#deefff80' },
 ] as const;
 export type Atmosphere = { weather?: string; night: boolean; reduced: boolean };
 export const midnight = '#232641';
 
-function Motif({
-  icon,
-  right = false,
-  wispy = false,
-}: {
-  icon: 'sun' | 'moon' | 'cloud' | 'bolt';
-  right?: boolean;
-  wispy?: boolean;
-}) {
-  return (
-    <View
-      style={{
-        position: 'absolute',
-        width: wispy ? '14%' : '18%',
-        opacity: wispy ? 0.55 : 1,
-        maxWidth: 106,
-        aspectRatio: 1,
-        overflow: 'hidden',
-        bottom: '-4%',
-        ...(right ? { right: '6%' } : { left: '6%' }),
-      }}
-    >
-      <Image
-        source={require('../assets/art/weather.png')}
-        accessible={false}
-        resizeMode="stretch"
-        style={{
-          position: 'absolute',
-          width: '200%',
-          height: '200%',
-          left: icon === 'moon' || icon === 'cloud' ? '-100%' : 0,
-          top: icon === 'moon' || icon === 'bolt' ? '-100%' : 0,
-        }}
-      />
-    </View>
-  );
-}
+// Each sheet contains four complete square paintings, read left to right.
+// The last cell is a neutral sky for unavailable or disabled weather.
+const skies = {
+  day: [require('../assets/art/sky-day.png'), require('../assets/art/sky-day-wet.png')],
+  night: [require('../assets/art/sky-night.png'), require('../assets/art/sky-night-wet.png')],
+};
 
 export function Sky({
   weather,
   night,
   overlap,
 }: Pick<Atmosphere, 'weather' | 'night'> & { overlap: number }) {
-  const tint = weathers.find((w) => w.kind === weather)?.tint;
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View style={[StyleSheet.absoluteFill, { bottom: -overlap, overflow: 'hidden' }]}>
-        <Image
-          accessible={false}
-          source={
-            night ? require('../assets/art/night-sky.png') : require('../assets/art/day-sky.png')
-          }
-          resizeMode="cover"
-          style={{ width: '100%', height: '100%' }}
-        />
-        {!night && tint && <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />}
-      </View>
-      <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-        {night && <Motif icon="moon" />}
-        {!night && weather === 'clear' && <Motif icon="sun" />}
-        {weather === 'cloud' && <Motif icon="cloud" right wispy={night} />}
-        {!night && weather === 'cloud' && <Motif icon="cloud" />}
-        {weather === 'storm' && <Motif icon="bolt" right />}
-      </View>
-    </View>
-  );
-}
-
-// Two copies of a tile travel exactly one tile per loop, so the seam is invisible.
-export function Precipitation({
-  weather,
-  reduced,
-  skyHeight,
-}: Pick<Atmosphere, 'weather' | 'reduced'> & { skyHeight: number }) {
-  if (weather !== 'rain' && weather !== 'storm' && weather !== 'snow') return null;
-  const snow = weather === 'snow',
-    storm = weather === 'storm';
-  const count = snow ? 46 : storm ? 72 : 44;
+  const cell = weathers.find((w) => w.kind === weather)?.sky ?? 7;
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const { width, height } = size;
+  // Fit the larger dimension and inset the crop to keep neighbouring art
+  // outside the viewport, including on fractional display scales.
+  const side = Math.max(width, height) * 1.02;
   return (
     <View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { top: -skyHeight, overflow: 'hidden' }]}
+      style={[StyleSheet.absoluteFill, { bottom: -overlap, overflow: 'hidden' }]}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setSize({ width: layout.width, height: layout.height })
+      }
     >
-      {[0, 1].map((layer) => (
-        <View
-          key={layer}
-          style={{
-            position: 'absolute',
-            width: '200%',
-            height: '160%',
-            left: '-50%',
-            top: '-30%',
-            transform: [{ rotate: snow ? '0deg' : storm ? '30deg' : '10deg' }],
-          }}
-        >
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              !reduced && {
-                animationName: {
-                  from: { transform: [{ translateY: '-100%' }, { translateX: 0 }] },
-                  '50%': {
-                    transform: [
-                      { translateY: '-50%' },
-                      { translateX: snow ? (layer ? 18 : -24) : 0 },
-                    ],
-                  },
-                  to: { transform: [{ translateY: '0%' }, { translateX: 0 }] },
-                },
-                animationDuration: (snow ? 9900 : storm ? 840 : 1550) * (layer ? 1 : 1.42),
-                animationTimingFunction: 'linear',
-                animationIterationCount: 'infinite',
-              },
-            ]}
-          >
-            {Array.from({ length: count * (reduced ? 1 : 2) }, (_, i) => {
-              const seed = (i % count) + layer * 53;
-              const size = 3 + layer * 2 + (seed % 3);
-              const left = `${(seed * seed * 13.71 + seed * 23.39) % 100}%` as const;
-              const top = `${((seed * 61.803) % 100) + (i >= count ? 100 : 0)}%` as const;
-              if (snow && layer && seed % 4 === 0)
-                return (
-                  <Text
-                    key={i}
-                    accessible={false}
-                    style={{
-                      position: 'absolute',
-                      left,
-                      top,
-                      fontSize: 16,
-                      color: 'white',
-                      textShadowColor: '#6694ba99',
-                      textShadowRadius: 3,
-                    }}
-                  >
-                    ❄︎
-                  </Text>
-                );
-              return (
-                <View
-                  key={i}
-                  style={{
-                    position: 'absolute',
-                    left,
-                    top,
-                    width: snow ? size : layer ? 2 : 1,
-                    height: snow ? size : (storm ? 17 : 10) + (seed % 8),
-                    borderRadius: 6,
-                    backgroundColor: '#fff',
-                    opacity: layer ? 0.8 : 0.52,
-                  }}
-                />
-              );
-            })}
-          </Animated.View>
-        </View>
-      ))}
+      <Image
+        accessible={false}
+        source={skies[night ? 'night' : 'day'][Math.floor(cell / 4)]}
+        fadeDuration={0}
+        style={{
+          position: 'absolute',
+          width: 2 * side,
+          height: 2 * side,
+          left: (width - side) / 2 - (cell % 2) * side,
+          top: (height - side) * 0.36 - (cell % 4 >= 2 ? side : 0),
+        }}
+      />
     </View>
   );
 }

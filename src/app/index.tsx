@@ -279,13 +279,16 @@ export default function Home() {
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduce);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    const resume = AppState.addEventListener('change', () => refresh(Date.now()));
+
     let timer: ReturnType<typeof setTimeout>;
     function tick() {
+      clearTimeout(timer);
+      if (AppState.currentState !== 'active') return;
       const at = Date.now();
       refresh(at);
       timer = setTimeout(tick, 60000 - (at % 60000));
     }
+    const resume = AppState.addEventListener('change', tick);
     tick();
     return () => {
       clearTimeout(timer);

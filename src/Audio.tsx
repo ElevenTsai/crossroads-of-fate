@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useRef,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -60,32 +61,44 @@ function nativeAudio(): Playback {
     interruptionMode: "mixWithOthers",
     shouldPlayInBackground: false,
   }).catch(() => {});
-  const bgm = createAudioPlayer(files.bgm);
-  const effects = new Map<Effect, ReturnType<typeof createAudioPlayer>>();
-  for (const name of clipsToLoad) {
-    if (name !== "bgm") effects.set(name, createAudioPlayer(files[name]));
-  }
+  // Create players only when heard. Keep a small cache for repeated taps.
+  type Player = ReturnType<typeof createAudioPlayer>;
+  let bgm: Player | undefined;
+  const effects = new Map<Effect, Player>();
+  let effectVolume = 0;
   // Only one foreground cue should be audible, even when skipping the draw.
   let current: ReturnType<typeof createAudioPlayer> | undefined;
   let generation = 0;
-  bgm.loop = true;
   return {
     unlock() {},
     update(music, volume) {
-      bgm.volume = music;
-      if (!music) bgm.pause();
-      else if (!bgm.playing) bgm.play();
-      if (!volume) generation++;
-      for (const player of effects.values()) {
-        player.volume = volume;
-        if (!volume) player.pause();
-      }
+      if (music) {
+        if (!bgm) {
+          bgm = createAudioPlayer(files.bgm);
+          bgm.loop = true;
+        }
+        bgm.volume = music;
+        if (!bgm.playing) bgm.play();
+      } else bgm?.pause();
+      effectVolume = volume;
+      if (!volume) {
+        generation++;
+        current?.pause();
+      } else if (current) current.volume = volume;
     },
     play(name) {
-      const player = effects.get(name);
-      if (!player || !player.volume) return;
+      if (!effectVolume) return;
       const request = ++generation;
       current?.pause();
+      const player = effects.get(name) ?? createAudioPlayer(files[name]);
+      effects.delete(name);
+      effects.set(name, player);
+      if (effects.size > 4) {
+        const oldest = effects.keys().next().value!;
+        effects.get(oldest)?.release();
+        effects.delete(oldest);
+      }
+      player.volume = effectVolume;
       current = player;
       if (player.currentTime === 0) player.play();
       else
@@ -98,7 +111,8 @@ function nativeAudio(): Playback {
     },
     dispose() {
       generation++;
-      for (const player of [bgm, ...effects.values()]) player.release();
+      bgm?.release();
+      for (const player of effects.values()) player.release();
     },
   };
 }
@@ -137,7 +151,12 @@ function webAudio(): Playback {
     clips[name] = await context.decodeAudioData(await response.arrayBuffer());
     if (name === "bgm" && !controller.signal.aborted) start(name);
   }
-  for (const name of clipsToLoad) void load(name).catch(() => {});
+  // Keep short cues ready for the first tap, but only decode the long loop
+  // when music is enabled. A slider can fire many updates during one fetch.
+  for (const name of clipsToLoad) {
+    if (name !== "bgm") void load(name).catch(() => {});
+  }
+  let loadingMusic = false;
 
   function unlock() {
     if (context.state !== "running") void context.resume().catch(() => {});
@@ -155,8 +174,13 @@ function webAudio(): Playback {
     update(bgm, volume) {
       music.gain.value = bgm;
       effects.gain.value = volume;
-      if (bgm) start("bgm");
-      else {
+      if (bgm) {
+        if (clips.bgm) start("bgm");
+        else if (!loadingMusic) {
+          loadingMusic = true;
+          void load("bgm").catch(() => {}).finally(() => { loadingMusic = false; });
+        }
+      } else {
         playing.music?.stop();
         delete playing.music;
       }
@@ -174,7 +198,7 @@ function webAudio(): Playback {
   };
 }
 
-type Controls = Pick<Playback, "play" | "unlock"> & {
+type Controls = {
   settings: Settings;
   change: (
     channel: Channel,
@@ -182,7 +206,8 @@ type Controls = Pick<Playback, "play" | "unlock"> & {
     persist: boolean,
   ) => void;
 };
-const Sound = createContext<Controls | null>(null);
+const Sound = createContext<Pick<Playback, "play"> | null>(null);
+const Preferences = createContext<Controls | null>(null);
 export function useSound() {
   return useContext(Sound)!;
 }
@@ -247,22 +272,20 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     if (persist)
       void AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => {});
   }
+  // Moving the volume slider should only update the settings panel.
+  const commands = useMemo(() => ({
+    play: (name: Effect) => player.current?.play(name),
+  }), []);
   return (
-    <Sound.Provider
-      value={{
-        settings,
-        change,
-        unlock: () => player.current?.unlock(),
-        play: (name) => player.current?.play(name),
-      }}
-    >
-      {children}
+    <Sound.Provider value={commands}>
+      <Preferences.Provider value={{settings,change}}>{children}</Preferences.Provider>
     </Sound.Provider>
   );
 }
 
 export function SoundSettings() {
-  const { settings, change, play } = useSound();
+  const { settings, change } = useContext(Preferences)!;
+  const { play } = useSound();
   return (
     <View style={styles.card}>
       {(["music", "effects"] as const).map((channel) => {
