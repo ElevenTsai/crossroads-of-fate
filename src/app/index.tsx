@@ -566,6 +566,7 @@ export default function Home() {
                 </Pressable>
               </View>
               <Street
+                paused={!!panel}
                 atmosphere={{ weather: sceneWeather, night, reduced: reduce }}
                 list={list}
                 options={options}

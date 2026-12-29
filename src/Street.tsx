@@ -1,13 +1,5 @@
 import { Text } from './Typography';
-import {
-  Animated,
-  Image,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  View,
-  Platform,
-} from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, ScrollView, View, Platform } from 'react-native';
 import Svg, {
   ClipPath,
   Defs,
@@ -27,7 +19,7 @@ import {
   type Atmosphere,
 } from './Atmosphere';
 import { Kitten } from './Kitten';
-import { marker } from './roads';
+import { marker, signLayout } from './roads';
 import type { List, Shop } from './engine';
 export const ink = '#522c1a',
   coral = '#e84930',
@@ -117,16 +109,15 @@ function CountStamp({ count, size = 23 }: { count: number; size?: number }) {
   );
 }
 
-// Anchor at the foot of the post, on the curb rather than in the lane.
-const anchors: Record<string, [number, number, number, number]> = {
-  '↖': [17.5, 41, -54, -42],
-  '↗': [82.5, 41, 54, -42],
-  '↑': [50, 32, 0, -68],
-  '←': [17.5, 42, -62, 0],
-  '→': [82.5, 42, 62, 0],
-  '↓': [50, 94, 0, 68],
-  '↙': [20, 91, -48, 52],
-  '↘': [80, 91, 48, 52],
+const jumps: Record<string, [number, number]> = {
+  '↖': [-54, -42],
+  '↗': [54, -42],
+  '↑': [0, -68],
+  '←': [-62, 0],
+  '→': [62, 0],
+  '↓': [0, 68],
+  '↙': [-48, 52],
+  '↘': [48, 52],
 };
 type StreetProps = {
   list: List;
@@ -135,6 +126,7 @@ type StreetProps = {
   openRoad: (i: number) => void;
   target?: Shop;
   atmosphere: Atmosphere;
+  paused: boolean;
 };
 
 export function Street({ children, ...props }: React.PropsWithChildren<StreetProps>) {
@@ -168,6 +160,7 @@ function StreetControls({
   openRoad,
   target,
   atmosphere,
+  paused,
   paintingHeight,
 }: StreetProps & { paintingHeight: number }) {
   const [{ width, height }, measure] = useState({ width: 360, height: 400 });
@@ -185,11 +178,10 @@ function StreetControls({
   }, [motion, target]);
   const size = list.roads.length;
   const layout = maps[size];
-  const direction = target?.road == null ? undefined : anchors[marker(size, target.road)];
+  const direction = target?.road == null ? undefined : jumps[marker(size, target.road)];
 
-  const badge = Math.min(36, Math.max(23, width * 0.058));
   // Keep the paws on the paving above the lower flower beds.
-  const foot = layout && size >= 5 ? 0.6 : size === 4 ? 0.65 : 0.67;
+  const foot = size === 6 ? 0.59 : layout && size >= 5 ? 0.645 : size === 4 ? 0.64 : 0.67;
   const catHeight = Math.min(
     width * 0.39,
     height * (layout && size >= 5 ? 0.26 : layout ? 0.33 : 0.22),
@@ -206,14 +198,19 @@ function StreetControls({
         layout && { position: 'absolute', top: height * foot - catHeight },
         {
           transform: [
-            { translateX: jump(direction?.[2] ?? 0) },
-            { translateY: jump(direction?.[3] ?? -12) },
+            { translateX: jump(direction?.[0] ?? 0) },
+            { translateY: jump(direction?.[1] ?? -12) },
             { rotate },
           ],
         },
       ]}
     >
-      <Kitten night={atmosphere.night} moving={!!target} height={catHeight} />
+      <Kitten
+        paused={paused || atmosphere.reduced}
+        night={atmosphere.night}
+        moving={!!target}
+        height={catHeight}
+      />
     </Animated.View>
   );
   if (!layout)
@@ -251,21 +248,9 @@ function StreetControls({
     <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
       {list.roads.map((name, i) => {
         const arrow = marker(size, i);
-        const [anchorX, y] = anchors[arrow];
-        const x = size === 6 ? (arrow === '↙' ? 17 : arrow === '↘' ? 83 : anchorX) : anchorX;
-        const side = arrow === '←' || arrow === '→';
-        // The side curbs follow the full illustration, including the area under the buttons.
-        const h = Math.min(width * 0.25, height * (size === 7 ? 0.215 : 0.26));
-        let foot = (height * y) / 100;
-        if (size === 7) {
-          // Each flower island separates two lateral exits. Reserve room for the lower signs.
-          const upper = Math.min(height * 0.43, (paintingHeight || height) * 0.4);
-          if (arrow === '↖' || arrow === '↗') foot = upper;
-          if (side) foot = Math.min(height * 0.67, Math.max(upper + h, paintingHeight * 0.56));
-        } else if (side) {
-          const curb = { 2: 0.38, 3: 0.43, 4: 0.45, 5: 0.4, 6: 0.4 }[size] ?? y / 100;
-          foot = Math.min(height * 0.58, (paintingHeight || height) * curb);
-        }
+        const frame = signLayout(size, arrow, width, height, paintingHeight);
+        const h = frame.height;
+        const badge = Math.min(36, Math.max(17, Math.min(h * 0.31, frame.width * 0.19)));
         const flip = arrow === '→' || arrow === '↘' || arrow === '↗';
         const off = blocked.includes(i);
         const count = options.filter((x) => x.road === i).length;
@@ -276,11 +261,7 @@ function StreetControls({
             accessibilityLabel={'查看路牌·' + name}
             disabled={!!target}
             onPress={() => openRoad(i)}
-            style={({ pressed }) => [
-              s.sign,
-              { left: x - 16.5 + '%', height: h, top: Math.max(0, foot - h) },
-              pressed && { opacity: 0.75 },
-            ]}
+            style={({ pressed }) => [s.sign, frame, pressed && { opacity: 0.75 }]}
           >
             <Signpost flip={flip} off={off} />
             <View style={[s.lettering, flip ? { right: '16%' } : { left: '16%' }]}>
@@ -292,7 +273,11 @@ function StreetControls({
                   {
                     fontSize: Math.max(
                       12,
-                      Math.min(34, h * 0.28, (width * 0.253 - badge - 5) / Array.from(name).length),
+                      Math.min(
+                        34,
+                        h * 0.28,
+                        (frame.width * 0.77 - badge - 5) / Array.from(name).length,
+                      ),
                     ),
                   },
                   off && { color: '#785644' },
@@ -319,7 +304,6 @@ const s = StyleSheet.create({
   map: { width: '100%', height: '100%', position: 'absolute' },
   sign: {
     position: 'absolute',
-    width: '33%',
     alignItems: 'center',
     justifyContent: 'center',
   },

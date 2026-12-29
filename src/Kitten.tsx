@@ -1,6 +1,15 @@
 import { Text } from './Typography';
-import { useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { motions, sheet } from './kittenFrames';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { useSound } from './Audio';
 
 const poses = [
@@ -10,18 +19,95 @@ const poses = [
   { image: require('../assets/art/cat-rice.png'), name: '抱饭团', sound: 'meowRice' },
 ] as const;
 
+// The only JS timer is the pause between gestures. The UI thread advances
+// discrete hand-drawn frames, with no per-frame React render or image swap.
+function Pose({ index, height, active }: { index: number; height: number; active: boolean }) {
+  const [ready, loaded] = useState(false);
+  const { feet, action, beat } = motions[index];
+  const scale = height / sheet.cellHeight;
+  const started = useRef(false);
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    if (!ready || !active) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function gesture(short: boolean) {
+      progress.value = 0;
+      progress.value = withTiming(short ? -1 : action.length, {
+        duration: short ? 155 : action.length * beat,
+        easing: Easing.linear,
+      });
+      schedule(!short);
+    }
+    function schedule(short: boolean) {
+      timer = setTimeout(() => gesture(short), 4000 + Math.random() * 3500);
+    }
+    if (started.current) schedule(true);
+    else {
+      started.current = true;
+      gesture(false);
+    }
+    return () => {
+      clearTimeout(timer);
+      cancelAnimation(progress);
+      progress.value = 0;
+    };
+  }, [ready, active, progress, action, beat]);
+
+  const frame = useAnimatedStyle(() => {
+    const t = progress.value;
+    const i = t < 0 && t > -1 ? 1 : (action[Math.floor(t)] ?? 0);
+    const [x, y] = feet[i];
+    return {
+      transform: [
+        { translateX: (sheet.footX - x) * scale },
+        { translateY: (sheet.footY - y) * scale },
+      ],
+    };
+  });
+  return (
+    <View pointerEvents="none" style={s.window}>
+      <Animated.Image
+        accessible={false}
+        onLoad={() => loaded(true)}
+        fadeDuration={0}
+        source={poses[index].image}
+        resizeMode="stretch"
+        style={[
+          {
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: sheet.width * scale,
+            height: sheet.height * scale,
+          },
+          frame,
+        ]}
+      />
+    </View>
+  );
+}
+
 export function Kitten({
   moving,
+  paused,
   height,
   night,
 }: {
   moving: boolean;
+  paused: boolean;
   height: number;
   night: boolean;
 }) {
   const { play } = useSound();
   const [index, setIndex] = useState(() => Math.floor(Math.random() * poses.length));
   const pose = poses[index];
+  const focused = useIsFocused();
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => setForeground(state === 'active'));
+    return () => sub.remove();
+  }, []);
+  const active = focused && foreground && !paused && !moving;
   function changePose() {
     const next = (index + 1 + Math.floor(Math.random() * (poses.length - 1))) % poses.length;
     setIndex(next);
@@ -34,10 +120,10 @@ export function Kitten({
       accessibilityRole="button"
       disabled={moving}
       onPress={changePose}
-      style={{ height, aspectRatio: 0.8 }}
+      style={{ height, aspectRatio: sheet.cellWidth / sheet.cellHeight }}
     >
       <View style={s.shadow} />
-      <Image source={pose.image} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
+      <Pose key={index} index={index} height={height} active={active} />
       {(moving || index === 0) && (
         <Text
           style={[
@@ -54,6 +140,7 @@ export function Kitten({
 }
 
 const s = StyleSheet.create({
+  window: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   shadow: {
     position: 'absolute',
     bottom: '-1%',
