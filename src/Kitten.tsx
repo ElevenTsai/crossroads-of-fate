@@ -9,7 +9,15 @@ const poses = [
   { image: require('../assets/art/cat-rice.png'), name: '抱饭团', sound: 'meowRice' },
 ] as const;
 
-export function Kitten({ moving, height }: { moving: boolean; height: number }) {
+export function Kitten({
+  moving,
+  height,
+  night,
+}: {
+  moving: boolean;
+  height: number;
+  night: boolean;
+}) {
   const { play } = useSound();
   const [index, setIndex] = useState(() => Math.floor(Math.random() * poses.length));
   const pose = poses[index];
@@ -30,7 +38,13 @@ export function Kitten({ moving, height }: { moving: boolean; height: number }) 
       <View style={s.shadow} />
       <Image source={pose.image} resizeMode="contain" style={{ width: '100%', height: '100%' }} />
       {(moving || index === 0) && (
-        <Text style={[s.question, { fontSize: Math.min(54, height * 0.22) }]}>
+        <Text
+          style={[
+            s.question,
+            night && { color: '#fff2b9' },
+            { fontSize: Math.min(54, height * 0.22) },
+          ]}
+        >
           {moving ? '✦' : '?'}
         </Text>
       )}

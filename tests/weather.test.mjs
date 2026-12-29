@@ -79,3 +79,26 @@ test('手动搜索使用城市服务，返回的坐标只保留一位小数', as
     { id: 1, name: '上海', region: '', grid: '31.2,121.5' },
   ]);
 });
+
+test('日出进入白天，日落进入夜晚，不依赖设备时区和天气刷新', async () => {
+  const { isNight } = await import('../src/daylight.ts');
+  const weather = createWeather(
+    async (url) => {
+      const query = new URL(url).searchParams;
+      assert.equal(query.get('timezone'), 'auto');
+      assert.equal(query.get('daily'), 'sunrise,sunset');
+      return {
+        current: { temperature_2m: 10, weather_code: 0, time: 1200, is_day: 1 },
+        daily: { sunrise: [1000], sunset: [2000] },
+      };
+    },
+    () => 1200000,
+  );
+  const report = await weather(coords);
+  assert.equal(isNight(999999, report), true);
+  assert.equal(isNight(1000000, report), false);
+  assert.equal(isNight(1999999, report), false);
+  assert.equal(isNight(2000000, report), true);
+  assert.equal(isNight(0, { isDay: false }), true);
+  assert.equal(isNight(0), false);
+});

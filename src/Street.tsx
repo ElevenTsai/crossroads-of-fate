@@ -9,6 +9,7 @@ import {
   Platform,
 } from 'react-native';
 import { useEffect, useState } from 'react';
+import { AtmosphereLayer, type Atmosphere } from './Atmosphere';
 import { Kitten } from './Kitten';
 import { marker } from './roads';
 import type { List, Shop } from './engine';
@@ -25,66 +26,7 @@ const maps = [
   require('../assets/art/map.png'),
   require('../assets/art/map5.png'),
 ];
-// The original town illustration has a sky in its top tenth.
-// Crop it to the actual header, including the device's safe area.
-export function Sky({ weather }: { weather?: string }) {
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-      <Image
-        accessible={false}
-        source={require('../assets/art/town.png')}
-        resizeMode="stretch"
-        style={{ width: '100%', height: '940%' }}
-      />
-      <WeatherWash kind={weather} sky />
-      <View style={[StyleSheet.absoluteFill, s.skyFade]} />
-    </View>
-  );
-}
-
-export const weathers = [
-  { kind: 'clear', name: '晴天', tint: '#ffda611c' },
-  { kind: 'cloud', name: '多云', tint: '#b6cfe72e' },
-  { kind: 'overcast', name: '阴天', tint: '#667ba64a' },
-  { kind: 'fog', name: '雾天', tint: '#f3f4ef75' },
-  { kind: 'rain', name: '雨天', tint: '#527fa352' },
-  { kind: 'storm', name: '雷雨', tint: '#414c7b73' },
-  { kind: 'snow', name: '雪天', tint: '#deefff80' },
-] as const;
-
-function WeatherWash({ kind, sky = false }: { kind?: string; sky?: boolean }) {
-  const effect = weathers.find((item) => item.kind === kind);
-  if (!effect) return null;
-  const snow = kind === 'snow';
-  const wet = kind === 'rain' || kind === 'storm';
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: effect.tint }]}>
-      {!sky &&
-        (wet || snow) &&
-        Array.from({ length: snow ? 48 : 35 }, (_, i) => {
-          const size = 3 + (i % 4);
-          return (
-            <View
-              key={i}
-              style={{
-                position: 'absolute',
-                left: ((i * 37) % 97) + 1 + '%',
-                top: ((i * i * 7 + i * 31) % 85) + 5 + '%',
-                width: snow ? size : 2,
-                height: snow ? size : 8 + size,
-                backgroundColor: '#fff',
-                opacity: 0.45 + (i % 3) * 0.18,
-                borderRadius: 5,
-                transform: [{ rotate: '18deg' }],
-              }}
-            />
-          );
-        })}
-    </View>
-  );
-}
-
-function Scenery({ count, weather }: { count: number; weather?: string }) {
+function Scenery({ count, atmosphere }: { count: number; atmosphere: Atmosphere }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Image
@@ -93,8 +35,7 @@ function Scenery({ count, weather }: { count: number; weather?: string }) {
         source={maps[count] ?? maps[2]}
         resizeMode="stretch"
       />
-      <WeatherWash kind={weather} />
-      <View style={[StyleSheet.absoluteFill, s.fade]} />
+      <AtmosphereLayer {...atmosphere} />
     </View>
   );
 }
@@ -114,14 +55,14 @@ export function Street({
   blocked,
   toggle,
   target,
-  weather,
+  atmosphere,
 }: {
   list: List;
   options: Shop[];
   blocked: number[];
   toggle: (i: number) => void;
   target?: Shop;
-  weather?: string;
+  atmosphere: Atmosphere;
 }) {
   const [{ width, height }, measure] = useState({ width: 360, height: 400 });
   const [motion] = useState(() => new Animated.Value(0));
@@ -163,13 +104,13 @@ export function Street({
         },
       ]}
     >
-      <Kitten moving={!!target} height={catHeight} />
+      <Kitten night={atmosphere.night} moving={!!target} height={catHeight} />
     </Animated.View>
   );
   if (!layout)
     return (
       <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
-        <Scenery count={size} weather={weather} />
+        <Scenery count={size} atmosphere={atmosphere} />
         <ScrollView key={list.id} style={s.directory} contentContainerStyle={s.cards}>
           {list.roads.map((name, i) => {
             const off = blocked.includes(i);
@@ -201,7 +142,7 @@ export function Street({
     );
   return (
     <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
-      <Scenery count={size} weather={weather} />
+      <Scenery count={size} atmosphere={atmosphere} />
       {list.roads.map((name, i) => {
         const arrow = marker(size, i);
         const [x, y] = anchors[arrow];
@@ -271,12 +212,6 @@ export function Street({
   );
 }
 const s = StyleSheet.create({
-  skyFade: {
-    backgroundImage: `linear-gradient(to bottom, ${cream}00 20%, ${cream}70 65%, ${cream} 100%)`,
-  },
-  fade: {
-    backgroundImage: `linear-gradient(to bottom, ${cream} 0%, ${cream}00 9%, ${cream}00 84%, ${cream}50 92%, ${cream} 100%)`,
-  },
   scene: { flex: 1, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   map: { width: '100%', height: '100%', position: 'absolute' },
   sign: {

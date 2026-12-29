@@ -61,7 +61,7 @@ function createWeather(request = load, now = Date.now) {
         lat +
         '&longitude=' +
         lon +
-        '&current=temperature_2m,weather_code&timeformat=unixtime';
+        '&current=temperature_2m,weather_code,is_day&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime';
     }
     const time = now();
     const saved = cache.get(url);
@@ -100,6 +100,13 @@ function createWeather(request = load, now = Date.now) {
     )
       return;
     const data = { kind, label: labels[kind], temperature: Math.round(current.temperature_2m), at };
+    const sunrise = result.daily?.sunrise?.[0];
+    const sunset = result.daily?.sunset?.[0];
+    if (Number.isFinite(sunrise) && Number.isFinite(sunset) && sunrise < sunset) {
+      data.sunrise = sunrise * 1000;
+      data.sunset = sunset * 1000;
+    }
+    if (current.is_day === 0 || current.is_day === 1) data.isDay = current.is_day === 1;
     const expires = Math.min(time + 600000, at + 1800000);
     cache.set(url, { data, expires });
     return data;

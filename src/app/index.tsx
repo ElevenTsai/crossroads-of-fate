@@ -25,8 +25,11 @@ import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 import { draw, pool, Round, Shop } from '../engine';
 import { day, empty, Picked, useGame } from '../state';
-import { Sky, Street, weathers, ink, coral, cream } from '../Street';
+import { StatusBar } from 'expo-status-bar';
+import { Sky, weathers, midnight } from '../Atmosphere';
+import { Street, ink, coral, cream } from '../Street';
 
+const NightFooter = createContext(false);
 const InsideSheet = createContext(false);
 function Button({
   label,
@@ -43,6 +46,7 @@ function Button({
 }) {
   const { play } = useSound();
   const sheet = useContext(InsideSheet);
+  const night = useContext(NightFooter);
   return (
     <Pressable
       accessibilityRole="button"
@@ -69,7 +73,7 @@ function Button({
           </View>
         </>
       ) : (
-        <Text adjustsFontSizeToFit numberOfLines={lines} style={s.link}>
+        <Text adjustsFontSizeToFit numberOfLines={lines} style={[s.link, night && s.light]}>
           {label}
         </Text>
       )}
@@ -168,6 +172,8 @@ export default function Home() {
   const weather = useWeather(now, offline ? undefined : data.weather);
   // Preview only the illustration. Keep live weather for the result and AI.
   const [preview, setPreview] = useState<(typeof weathers)[number]>();
+  const [previewNight, setPreviewNight] = useState<boolean>();
+  const night = preview ? (previewNight ?? weather.night) : weather.night;
   const sceneWeather = preview?.kind ?? weather.kind;
   const fortune = useFortune(
     !offline && data.ai && (visible || moving) ? pending : undefined,
@@ -308,7 +314,12 @@ export default function Home() {
   return (
     <SafeAreaView edges={['left', 'right']} style={s.page}>
       <View style={[s.frame, { paddingBottom: insets.bottom }]}>
-        <Art name="grain" />
+        <StatusBar style={night && !result ? 'light' : 'dark'} />
+        {night && !result ? (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: midnight }]} />
+        ) : (
+          <Art name="grain" />
+        )}
         {result ? (
           <View
             style={[
@@ -394,7 +405,7 @@ export default function Home() {
           <>
             <View style={s.fill}>
               <View style={[s.head, { paddingTop: insets.top + 3 }]}>
-                <Sky weather={sceneWeather} />
+                <Sky weather={sceneWeather} night={night} />
                 <View style={s.bar}>
                   <Pressable
                     accessibilityRole="button"
@@ -405,18 +416,22 @@ export default function Home() {
                       show('最近足迹');
                     }}
                   >
-                    <Art name="paw" size={26} />
+                    <Art name="paw" light={night} size={26} />
                   </Pressable>
                   <Image
                     accessibilityLabel="命运的十字路口"
                     source={require('../../assets/art/logo.png')}
                     resizeMode="contain"
-                    style={{ flex: 1, height: compact ? 43 : Math.min(94, width * 0.155) }}
+                    style={{
+                      flex: 1,
+                      height: compact ? 43 : Math.min(94, width * 0.155),
+                      tintColor: night ? cream : undefined,
+                    }}
                   />
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="设置"
-                    style={s.icon}
+                    style={[s.icon, night && s.nightGear]}
                     onPress={() => {
                       play('paper');
                       show('抽取设置');
@@ -439,7 +454,7 @@ export default function Home() {
                 </Pressable>
               </View>
               <Street
-                weather={sceneWeather}
+                atmosphere={{ weather: sceneWeather, night, reduced: reduce }}
                 list={list}
                 options={options}
                 blocked={blocked}
@@ -448,122 +463,144 @@ export default function Home() {
               />
             </View>
             <View>
-              <View pointerEvents="none" style={s.paperFade} />
-              <View style={s.footer}>
-                {preview ? (
-                  <View style={s.previewBar}>
-                    <Button
-                      sound="paper"
-                      label={'预览 · ' + preview.name + ' ▾'}
-                      action={() => show('天气预览')}
-                    />
-                    <Button
-                      sound="tap"
-                      label="下一种"
-                      action={() =>
-                        setPreview(weathers[(weathers.indexOf(preview) + 1) % weathers.length])
-                      }
-                    />
-                    <Button sound="tap" label="退出" action={() => setPreview(undefined)} />
-                  </View>
-                ) : (
-                  !!weather.summary && (
-                    <Pressable
-                      accessibilityRole="button"
-                      style={s.weather}
-                      onPress={() => show('出门天气')}
-                    >
-                      <Text style={s.hint} numberOfLines={1} adjustsFontSizeToFit>
-                        {weather.summary}
-                        {weather.tip ? ' · ' + weather.tip : ''} ›
-                      </Text>
-                    </Pressable>
-                  )
-                )}
-                {(pending || restricted) && !moving ? (
-                  <View style={s.status}>
-                    {!moving && pending ? (
-                      <View style={s.bar}>
-                        <View style={s.fill}>
+              {!night && <View pointerEvents="none" style={s.paperFade} />}
+              <NightFooter.Provider value={night}>
+                <View style={s.footer}>
+                  {preview ? (
+                    <View style={s.previewBar}>
+                      <Button
+                        sound="paper"
+                        label={'预览 · ' + preview.name + ' ▾'}
+                        action={() => show('天气预览')}
+                      />
+                      <Button
+                        sound="tap"
+                        label="下一种"
+                        action={() =>
+                          setPreview(weathers[(weathers.indexOf(preview) + 1) % weathers.length])
+                        }
+                      />
+                      <Button
+                        sound="tap"
+                        label={night ? '看白天' : '看夜晚'}
+                        action={() => setPreviewNight(!night)}
+                      />
+                      <Button
+                        sound="tap"
+                        label="退出"
+                        action={() => {
+                          setPreview(undefined);
+                          setPreviewNight(undefined);
+                        }}
+                      />
+                    </View>
+                  ) : (
+                    !!weather.summary && (
+                      <Pressable
+                        accessibilityRole="button"
+                        style={s.weather}
+                        onPress={() => show('出门天气')}
+                      >
+                        <Text
+                          style={[s.hint, night && s.light]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          {weather.summary}
+                          {weather.tip ? ' · ' + weather.tip : ''} ›
+                        </Text>
+                      </Pressable>
+                    )
+                  )}
+                  {(pending || restricted) && !moving ? (
+                    <View style={s.status}>
+                      {!moving && pending ? (
+                        <View style={s.bar}>
+                          <View style={s.fill}>
+                            <Button
+                              sound="paper"
+                              label={'待确认 · ' + pending.shop.name}
+                              action={() => reveal(true)}
+                            />
+                          </View>
                           <Button
-                            sound="paper"
-                            label={'待确认 · ' + pending.shop.name}
-                            action={() => reveal(true)}
+                            sound="tap"
+                            label="忽略"
+                            action={() => update({ pending: undefined })}
                           />
                         </View>
+                      ) : (
                         <Button
-                          sound="tap"
-                          label="忽略"
-                          action={() => update({ pending: undefined })}
+                          sound="open"
+                          label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
+                          action={() => update({ round: empty() })}
                         />
-                      </View>
-                    ) : (
-                      <Button
-                        sound="open"
-                        label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
-                        action={() => update({ round: empty() })}
-                      />
-                    )}
+                      )}
+                    </View>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        play('paper');
+                        show('抽取设置');
+                      }}
+                      style={s.mode}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        style={[s.note, night && s.light]}
+                      >
+                        {!bag ? '—　' : ''}
+                        {modes[list.avoid].name} · {options.length} 家可选
+                        {bag ? ' · 挎包 ' + bag : '　—'}
+                      </Text>
+                    </Pressable>
+                  )}
+                  <Button
+                    primary
+                    label={
+                      moving
+                        ? '跳过动画'
+                        : !list.shops.some((x) => x.enabled)
+                          ? '去整理清单'
+                          : pending
+                            ? '继续上次选择'
+                            : '交给小岔！'
+                    }
+                    action={() => {
+                      if (moving) {
+                        animate(undefined);
+                        play('reveal');
+                        reveal(true);
+                      } else if (pending) {
+                        play('paper');
+                        reveal(true);
+                      } else if (!list.shops.some((x) => x.enabled)) manage();
+                      else pick(round);
+                    }}
+                  />
+                  <View style={s.nav}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="路口，查看候选"
+                      style={s.tab}
+                      onPress={() => {
+                        play('paper');
+                        show('本轮候选');
+                      }}
+                    >
+                      <Art name="sign" size={compact ? 30 : 40} />
+                      <Text style={[s.tabText, night && s.light]}>路口</Text>
+                      <View style={s.underline} />
+                    </Pressable>
+                    <Pressable accessibilityRole="button" style={s.tab} onPress={manage}>
+                      <Art name="book" size={compact ? 30 : 40} />
+                      <Text style={[s.tabText, night && s.light]}>清单</Text>
+                    </Pressable>
                   </View>
-                ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      play('paper');
-                      show('抽取设置');
-                    }}
-                    style={s.mode}
-                  >
-                    <Text numberOfLines={1} adjustsFontSizeToFit style={s.note}>
-                      {!bag ? '—　' : ''}
-                      {modes[list.avoid].name} · {options.length} 家可选
-                      {bag ? ' · 挎包 ' + bag : '　—'}
-                    </Text>
-                  </Pressable>
-                )}
-                <Button
-                  primary
-                  label={
-                    moving
-                      ? '跳过动画'
-                      : !list.shops.some((x) => x.enabled)
-                        ? '去整理清单'
-                        : pending
-                          ? '继续上次选择'
-                          : '交给小岔！'
-                  }
-                  action={() => {
-                    if (moving) {
-                      animate(undefined);
-                      play('reveal');
-                      reveal(true);
-                    } else if (pending) {
-                      play('paper');
-                      reveal(true);
-                    } else if (!list.shops.some((x) => x.enabled)) manage();
-                    else pick(round);
-                  }}
-                />
-                <View style={s.nav}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="路口，查看候选"
-                    style={s.tab}
-                    onPress={() => {
-                      play('paper');
-                      show('本轮候选');
-                    }}
-                  >
-                    <Art name="sign" size={compact ? 30 : 40} />
-                    <Text style={s.tabText}>路口</Text>
-                    <View style={s.underline} />
-                  </Pressable>
-                  <Pressable accessibilityRole="button" style={s.tab} onPress={manage}>
-                    <Art name="book" size={compact ? 30 : 40} />
-                    <Text style={s.tabText}>清单</Text>
-                  </Pressable>
                 </View>
-              </View>
+              </NightFooter.Provider>
             </View>
             {moving && (
               <Pressable
@@ -644,11 +681,14 @@ export default function Home() {
                         sound="tap"
                         action={() => {
                           setPreview(undefined);
+                          setPreviewNight(undefined);
                           show(preview ? '' : '抽取设置');
                         }}
                       />
                     </View>
-                    <Text style={s.modeHint}>只改变路口画面，不影响真实天气和 AI 建议。</Text>
+                    <Text style={s.modeHint}>
+                      选天气后可切换昼夜。退出预览后，路口随当地日出日落变化。
+                    </Text>
                   </>
                 )}
                 {panel === '抽取设置' && (
@@ -894,6 +934,7 @@ const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#f2e8d4', alignItems: 'center' },
   frame: { width: '100%', maxWidth: 1080, backgroundColor: cream, flex: 1 },
   fill: { flex: 1 },
+  nightGear: { backgroundColor: cream, borderRadius: 22, transform: [{ scale: 0.82 }] },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   tab: { alignItems: 'center', width: '45%', paddingBottom: 5 },
   tabText: { fontFamily: 'Play', color: ink, fontSize: 17 },
@@ -904,6 +945,7 @@ const s = StyleSheet.create({
     borderRadius: 3,
     transform: [{ rotate: '-2deg' }],
   },
+  light: { color: cream },
   previewBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
   weather: { height: 28, justifyContent: 'center' },
   status: { height: 39, justifyContent: 'center' },

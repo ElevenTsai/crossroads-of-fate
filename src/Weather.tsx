@@ -10,12 +10,19 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { isNight, type Daylight } from './daylight';
 import { placeName } from './place';
 import { weatherEndpoint } from './fortune';
 
 type City = { name: string; region: string; grid: string; id: number };
 export type WeatherMode = 'auto' | City;
-type Report = { place?: string; at: number; kind: string; temperature: number; label: string };
+type Report = Daylight & {
+  place?: string;
+  at: number;
+  kind: string;
+  temperature: number;
+  label: string;
+};
 const tips: Record<string, string> = {
   rain: '带把伞再出发',
   storm: '雷雨天，先看看外面吧',
@@ -140,6 +147,7 @@ export function useWeather(now: number, mode?: WeatherMode) {
     summary,
     tip,
     kind: current?.kind,
+    night: isNight(now, current),
     status: summary || (typeof state === 'string' ? state : '天气已过期'),
     time: time
       ? String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0')
