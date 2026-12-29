@@ -1,6 +1,7 @@
 import type { Shop } from './engine';
 
-export const arrows = ['', '↑', '←→', '↑←→', '↑←→↓', '↑←→↙↘'];
+export const arrows = ['', '↑', '←→', '↑←→', '↑←→↓', '↑←→↙↘', '↑←→↙↘↓', '↑←→↙↘↖↗'];
+export const maxStreetRoads = arrows.length - 1;
 export function marker(count: number, index: number) {
   return arrows[count]?.[index] ?? String(index + 1);
 }

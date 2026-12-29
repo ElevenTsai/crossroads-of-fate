@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { marker, remapRoads } from './roads';
+import { marker, maxStreetRoads, remapRoads } from './roads';
 import type { List, Shop } from './engine';
 
 type Props = {
@@ -224,7 +224,9 @@ function ListEditor({
         <View style={s.card}>
           <Text style={s.label}>路牌分类 · {roads.length}</Text>
           <Text style={s.note}>
-            {roads.length > 5 ? '超过 5 类，首页用列表展示' : '首页显示 ' + roads.length + ' 条路'}
+            {roads.length > maxStreetRoads
+              ? '首页用列表展示'
+              : '首页显示 ' + roads.length + ' 条路'}
           </Text>
           {roads.map((road, index) => (
             <View key={index} style={s.roadField}>

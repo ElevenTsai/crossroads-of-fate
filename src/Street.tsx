@@ -35,6 +35,8 @@ const maps = [
   require('../assets/art/map3.png'),
   require('../assets/art/map.png'),
   require('../assets/art/map5.png'),
+  require('../assets/art/map6.png'),
+  require('../assets/art/map7.png'),
 ];
 
 function Scenery({ count, atmosphere }: { count: number; atmosphere: Atmosphere }) {
@@ -111,10 +113,12 @@ function CountStamp({ count, size = 23 }: { count: number; size?: number }) {
 
 // Anchor at the foot of the post, on the curb rather than in the lane.
 const anchors: Record<string, [number, number, number, number]> = {
-  '↑': [50, 26, 0, -68],
+  '↖': [17.5, 41, -54, -42],
+  '↗': [82.5, 41, 54, -42],
+  '↑': [50, 32, 0, -68],
   '←': [17.5, 42, -62, 0],
   '→': [82.5, 42, 62, 0],
-  '↓': [50, 89, 0, 68],
+  '↓': [50, 94, 0, 68],
   '↙': [20, 91, -48, 52],
   '↘': [80, 91, 48, 52],
 };
@@ -170,9 +174,12 @@ function StreetControls({
   const direction = target?.road == null ? undefined : anchors[marker(size, target.road)];
 
   const badge = Math.min(36, Math.max(23, width * 0.058));
-  // Keep the paws on the paving above the five-way junction's flower bed.
-  const foot = size === 5 ? 0.6 : size === 4 ? 0.65 : 0.67;
-  const catHeight = Math.min(width * 0.39, height * (size === 5 ? 0.26 : layout ? 0.33 : 0.22));
+  // Keep the paws on the paving above the lower flower beds.
+  const foot = layout && size >= 5 ? 0.6 : size === 4 ? 0.65 : 0.67;
+  const catHeight = Math.min(
+    width * 0.39,
+    height * (layout && size >= 5 ? 0.26 : layout ? 0.33 : 0.22),
+  );
   const rotate = motion.interpolate({
     inputRange: [0, 0.15, 0.35, 0.55, 0.7, 1],
     outputRange: ['0deg', '-12deg', '15deg', '-12deg', '10deg', '0deg'],
@@ -230,17 +237,22 @@ function StreetControls({
     <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
       {list.roads.map((name, i) => {
         const arrow = marker(size, i);
-        const [x, y] = anchors[arrow];
+        const [anchorX, y] = anchors[arrow];
+        const x = size === 6 ? (arrow === '↙' ? 17 : arrow === '↘' ? 83 : anchorX) : anchorX;
         const side = arrow === '←' || arrow === '→';
         // The side curbs follow the full illustration, including the area under the buttons.
-        const foot = side
-          ? Math.min(
-              height * 0.58,
-              (paintingHeight || height) * ({ 5: 0.4, 3: 0.43, 2: 0.38, 4: 0.45 }[size] ?? y / 100),
-            )
-          : height * (arrow === '↑' ? 0.32 : arrow === '↓' ? 0.94 : y / 100);
-        const h = Math.min(width * 0.25, height * 0.26);
-        const flip = arrow === '→' || arrow === '↘';
+        const h = Math.min(width * 0.25, height * (size === 7 ? 0.215 : 0.26));
+        let foot = (height * y) / 100;
+        if (size === 7) {
+          // Each flower island separates two lateral exits. Reserve room for the lower signs.
+          const upper = Math.min(height * 0.43, (paintingHeight || height) * 0.4);
+          if (arrow === '↖' || arrow === '↗') foot = upper;
+          if (side) foot = Math.min(height * 0.67, Math.max(upper + h, paintingHeight * 0.56));
+        } else if (side) {
+          const curb = { 2: 0.38, 3: 0.43, 4: 0.45, 5: 0.4, 6: 0.4 }[size] ?? y / 100;
+          foot = Math.min(height * 0.58, (paintingHeight || height) * curb);
+        }
+        const flip = arrow === '→' || arrow === '↘' || arrow === '↗';
         const off = blocked.includes(i);
         const count = options.filter((x) => x.road === i).length;
         return (
