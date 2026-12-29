@@ -1,35 +1,10 @@
-const https = require('node:https');
-
-function load(url) {
-  return new Promise((resolve, reject) => {
-    https
-      .get(url, { family: 4, signal: AbortSignal.timeout(6000) }, async (res) => {
-        try {
-          if (res.statusCode !== 200) {
-            res.resume();
-            throw Error('weather unavailable');
-          }
-          let body = '';
-          res.setEncoding('utf8');
-          for await (const chunk of res) body += chunk;
-          resolve(JSON.parse(body));
-        } catch (error) {
-          reject(error);
-        }
-      })
-      .on('error', reject);
-  });
+const labels = require('./weatherLabels.json');
+async function load(url, signal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw Error('weather unavailable');
+  return response.json();
 }
 
-const labels = {
-  clear: '晴',
-  cloud: '多云',
-  overcast: '阴',
-  fog: '有雾',
-  rain: '有雨',
-  snow: '有雪',
-  storm: '雷雨',
-};
 function conditions(code) {
   if (code === 0) return 'clear';
   if ([1, 2].includes(code)) return 'cloud';
@@ -44,11 +19,11 @@ function createWeather(request = load, now = Date.now) {
   const cache = new Map();
   let budget = 0,
     windowStart = 0;
-  return async function weather(grid, search) {
+  return async function weather(grid, search, signal) {
     let url;
     if (search !== undefined) {
-      const name = decodeURIComponent(search);
-      if (!/^[\p{Script=Han}a-zA-Z ·-]{2,24}$/u.test(name)) return;
+      const name = search;
+      if (typeof name !== 'string' || !/^[\u4e00-\u9fffa-zA-Z ·-]{2,24}$/u.test(name)) return;
       url =
         'https://geocoding-api.open-meteo.com/v1/search?language=zh&count=5&name=' +
         encodeURIComponent(name);
@@ -71,7 +46,8 @@ function createWeather(request = load, now = Date.now) {
       windowStart = time;
     }
     if (++budget > 6) return;
-    const result = await request(url);
+    const result = await request(url, signal);
+    if (signal?.aborted) return;
     if (cache.size >= 128) cache.delete(cache.keys().next().value);
     if (search !== undefined) {
       const data = (result.results ?? [])
@@ -113,18 +89,5 @@ function createWeather(request = load, now = Date.now) {
   };
 }
 
-function weatherHandler() {
-  const weather = createWeather();
-  return async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    if (req.method !== 'POST') return res.writeHead(405).end();
-    const data = await weather(req.headers['x-weather-grid'], req.headers['x-weather-city']).catch(
-      () => undefined,
-    );
-    if (!data) return res.writeHead(503).end();
-    res
-      .writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-      .end(JSON.stringify(data));
-  };
-}
-module.exports = { weatherHandler, createWeather, labels };
+const weather = createWeather();
+module.exports = { createWeather, weather };

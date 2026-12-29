@@ -1,0 +1,24 @@
+[Unit]
+Description=Crossroads of Fate lunch suggestions
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=crossroads
+WorkingDirectory=/opt/crossroads
+EnvironmentFile=/etc/crossroads/service.env
+ExecStart=/usr/bin/node server/service.cjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+MemoryMax=192M
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

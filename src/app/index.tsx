@@ -7,7 +7,7 @@ import Constants from 'expo-constants';
 import { Art, PaperFrame, PillFrame } from '../Art';
 import { useNetworkState } from 'expo-network';
 import { useWeather, WeatherPanel } from '../Weather';
-import { available, useFortune, weatherEndpoint, checkAI } from '../fortune';
+import { available, useFortune, checkAI } from '../fortune';
 import { SoundSettings, useSound, type Effect } from '../Audio';
 import { createContext, useContext, useEffect, useEffectEvent, useState } from 'react';
 import {
@@ -196,6 +196,7 @@ function SettingSwitch({
 function AISwitch({ offline }: { offline: boolean }) {
   const { data, save } = useGame();
   const [checking, set] = useState(false);
+  const [confirming, confirmAI] = useState(false);
   const [error, fail] = useState(false);
   const enable = useEffectEvent(() => save({ ...data, ai: true }));
   useEffect(() => {
@@ -226,9 +227,25 @@ function AISwitch({ offline }: { offline: boolean }) {
         change={(value) => {
           fail(false);
           if (!value) save({ ...data, ai: false });
-          else if (!offline) set(true);
+          else if (!offline) confirmAI(true);
         }}
       />
+      {confirming && !offline && (
+        <>
+          <Text style={s.note}>
+            开启后，小岔会把餐食类别、时段和天气类型交给 DeepSeek 生成建议。点「AI 解读」或「AI
+            生成标签」时，才会发送心愿原文或相关店名。
+          </Text>
+          <Button
+            label="同意并开启"
+            action={() => {
+              confirmAI(false);
+              set(true);
+            }}
+          />
+          <Button label="暂不开启" action={() => confirmAI(false)} />
+        </>
+      )}
       {error && <Text style={s.note}>无法连接 AI 服务，请检查联网权限或稍后再试。</Text>}
     </>
   );
@@ -481,15 +498,13 @@ export default function Home() {
                       <Text style={s.adviceLink}>{aiText}</Text>
                     )}
                   </View>
-                  {!!weatherEndpoint && (
-                    <Pressable
-                      accessibilityRole="button"
-                      style={s.weatherLink}
-                      onPress={() => show(offline ? '抽取设置' : '出门天气')}
-                    >
-                      <Text style={s.adviceLink}>{weatherText} ›</Text>
-                    </Pressable>
-                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    style={s.weatherLink}
+                    onPress={() => show(offline ? '抽取设置' : '出门天气')}
+                  >
+                    <Text style={s.adviceLink}>{weatherText} ›</Text>
+                  </Pressable>
                   <Text style={s.advice} accessibilityLiveRegion="polite">
                     {fortune?.line || meal(pending.shop.name).tip}
                   </Text>
@@ -850,7 +865,6 @@ export default function Home() {
                       {mode.hint}
                     </Text>
                     {(['fast', 'offline'] as const).map((key) => {
-                      if (key === 'offline' && !available && !weatherEndpoint) return null;
                       const label = key === 'fast' ? '极速模式' : '离线模式';
                       return (
                         <SettingSwitch
@@ -863,23 +877,21 @@ export default function Home() {
                     })}
                     {offline && <Text style={s.note}>天气和 AI 已暂停</Text>}
                     {available && <AISwitch key={String(offline)} offline={offline} />}
-                    {!!weatherEndpoint && (
-                      <Button
-                        sound="paper"
-                        label={
-                          '出门天气 · ' +
-                          (data.weather
-                            ? offline
-                              ? '已暂停'
-                              : data.weather === 'auto'
-                                ? '自动定位'
-                                : data.weather.name
-                            : '已关闭') +
-                          ' ›'
-                        }
-                        action={() => show('出门天气')}
-                      />
-                    )}
+                    <Button
+                      sound="paper"
+                      label={
+                        '出门天气 · ' +
+                        (data.weather
+                          ? offline
+                            ? '已暂停'
+                            : data.weather === 'auto'
+                              ? '自动定位'
+                              : data.weather.name
+                          : '已关闭') +
+                        ' ›'
+                      }
+                      action={() => show('出门天气')}
+                    />
                     <Button
                       sound="paper"
                       label={'天气预览' + (preview ? ' · ' + preview.name : '') + ' ›'}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWeather } from '../server/weather.cjs';
+import { createWeather } from '../src/weatherClient.cjs';
 import { createFortune } from '../server/fortune.cjs';
 
 const coords = '31.2,121.5';
@@ -74,8 +74,8 @@ test('手动搜索使用城市服务，返回的坐标只保留一位小数', as
     assert.equal(new URL(url).hostname, 'geocoding-api.open-meteo.com');
     return { results: [{ id: 1, name: '上海', latitude: 31.22222, longitude: 121.45806 }] };
   });
-  assert.equal(await weather(undefined, encodeURIComponent('上海&count=99')), undefined);
-  assert.deepEqual(await weather(undefined, encodeURIComponent('上海')), [
+  assert.equal(await weather(undefined, '上海&count=99'), undefined);
+  assert.deepEqual(await weather(undefined, '上海'), [
     { id: 1, name: '上海', region: '', grid: '31.2,121.5' },
   ]);
 });
@@ -101,4 +101,21 @@ test('日出进入白天，日落进入夜晚，不依赖设备时区和天气�
   assert.equal(isNight(2000000, report), true);
   assert.equal(isNight(0, { isDay: false }), true);
   assert.equal(isNight(0), false);
+});
+
+test('手机直连天气接口，取消后的请求不写入缓存', async () => {
+  const ctrl = new AbortController();
+  let calls = 0;
+  const weather = createWeather(
+    async (url, signal) => {
+      assert.equal(new URL(url).origin, 'https://api.open-meteo.com');
+      calls++;
+      if (calls === 1) ctrl.abort();
+      return { current: { time: 1000, temperature_2m: 20, weather_code: 0 } };
+    },
+    () => 1000000,
+  );
+  assert.equal(await weather(coords, undefined, ctrl.signal), undefined);
+  assert.equal((await weather(coords)).kind, 'clear');
+  assert.equal(calls, 2);
 });

@@ -1,4 +1,4 @@
-const { labels } = require('./weather.cjs');
+const labels = require('../src/weatherLabels.json');
 const { readFileSync } = require('node:fs');
 const { parseEnv } = require('node:util');
 
@@ -105,6 +105,7 @@ function createFortune({
   request = fetch,
   now = Date.now,
   report = () => {},
+  quota,
 } = {}) {
   const cache = new Map();
   const pending = new Map();
@@ -166,6 +167,7 @@ function createFortune({
       count = batches = 0;
     }
     if (count >= 50 || start - last < 2000 || (batch && batches >= 12)) return;
+    if (quota && !quota(today, batch)) return;
     count++;
     if (batch) batches++;
     last = start;
@@ -287,10 +289,11 @@ function createFortune({
   return Object.assign(fortune, { prepare, interpret, tagShops });
 }
 
-function handler() {
+function handler(quota) {
   const key = readKey();
   const fortune = createFortune({
     key,
+    quota,
     report: (metric) => console.info('[fortune]', JSON.stringify(metric)),
   });
   return async (req, res) => {

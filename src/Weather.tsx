@@ -1,17 +1,10 @@
 import { Text, TextInput } from './Typography';
 import * as Location from 'expo-location';
 import { useEffect, useState, useRef } from 'react';
-import {
-  AppState,
-  Linking,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { AppState, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { Daylight } from './daylight';
 import { placeName } from './place';
-import { weatherEndpoint } from './fortune';
+import { weather } from './weatherClient.cjs';
 
 type City = { name: string; region: string; grid: string; id: number };
 export type WeatherMode = 'auto' | City;
@@ -35,7 +28,7 @@ export function useWeather(now: number, mode?: WeatherMode) {
   const [record, update] = useState<{ mode: WeatherMode; value: Report | string }>();
   const state = record && record.mode === mode ? record.value : loading;
   useEffect(() => {
-    if (!mode || !weatherEndpoint) return;
+    if (!mode) return;
     const source = mode;
     const set = (value: Report | string) => update({ mode: source, value });
     let cachedPlace: { key: string; name: string } | undefined;
@@ -96,13 +89,8 @@ export function useWeather(now: number, mode?: WeatherMode) {
                     .catch(() => '');
           }
         } else grid = source.grid;
-        const response = await fetch(weatherEndpoint, {
-          method: 'POST',
-          headers: { 'X-Weather-Grid': grid },
-          signal: controller.signal,
-        });
-        if (!response.ok) throw Error();
-        const data: Report = await response.json();
+        const data = await weather(grid, undefined, controller.signal);
+        if (!data) throw Error();
         if (controller.signal.aborted) return;
         set(data);
         // Weather stays usable when the system geocoder is slow or unavailable.
@@ -144,7 +132,7 @@ export function useWeather(now: number, mode?: WeatherMode) {
   const time = current ? new Date(current.at) : null;
   return {
     summary,
-    loading: !!mode && !!weatherEndpoint && state === loading,
+    loading: !!mode && state === loading,
     tip,
     kind: current?.kind,
     daylight: current,
@@ -203,6 +191,11 @@ export function WeatherPanel({
       )}
       {!offline && (
         <>
+          {!mode && (
+            <Text style={s.text}>
+              向 Open-Meteo 发送大致位置或搜索的城市名。手动选城市无需定位。
+            </Text>
+          )}
           <Pressable accessibilityRole="button" disabled={asking} onPress={enable}>
             <Text style={s.action}>
               {asking ? '等待授权…' : mode === 'auto' ? '✓ 自动定位' : '使用当前位置'}
@@ -278,13 +271,8 @@ function CitySearch({ choose }: { choose: (city: City) => void }) {
     const timer = setTimeout(() => controller.abort(), 8000);
     notify('正在找城市…');
     try {
-      const response = await fetch(weatherEndpoint, {
-        method: 'POST',
-        headers: { 'X-Weather-City': encodeURIComponent(name) },
-        signal: controller.signal,
-      });
-      if (!response.ok) throw Error();
-      const matches: City[] = await response.json();
+      const matches = await weather(undefined, name, controller.signal);
+      if (!matches) throw Error();
       if (active.current !== controller) return;
       list(matches);
       notify(matches.length ? '请选择城市' : '没有找到，试试附近的城市');

@@ -2,7 +2,7 @@
   "expo": {
     "name": "命运的十字路口",
     "slug": "crossroads-of-fate",
-    "version": "1.0",
+    "version": "1.1",
     "orientation": "portrait",
     "icon": "./assets/arrival.png",
     "userInterfaceStyle": "light",

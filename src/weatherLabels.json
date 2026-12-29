@@ -1,0 +1,9 @@
+{
+  "clear": "晴",
+  "cloud": "多云",
+  "overcast": "阴",
+  "fog": "有雾",
+  "rain": "有雨",
+  "snow": "有雪",
+  "storm": "雷雨"
+}
