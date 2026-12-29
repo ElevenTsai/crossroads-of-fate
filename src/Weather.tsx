@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { isNight, type Daylight } from './daylight';
+import type { Daylight } from './daylight';
 import { placeName } from './place';
 import { weatherEndpoint } from './fortune';
 
@@ -147,7 +147,7 @@ export function useWeather(now: number, mode?: WeatherMode) {
     summary,
     tip,
     kind: current?.kind,
-    night: isNight(now, current),
+    daylight: current,
     status: summary || (typeof state === 'string' ? state : '天气已过期'),
     time: time
       ? String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0')

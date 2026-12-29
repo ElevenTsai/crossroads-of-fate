@@ -1,4 +1,5 @@
 import { remapRoads } from './roads';
+import type { Theme } from './daylight';
 import type { WeatherMode } from './Weather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
@@ -15,6 +16,7 @@ type Data = {
   fast: boolean;
   ai?: boolean;
   weather?: WeatherMode;
+  theme?: Theme;
   offline?: boolean;
 };
 export const empty = (): Round => ({ blocked: [], skipped: [] });

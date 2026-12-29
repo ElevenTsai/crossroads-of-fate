@@ -7,6 +7,8 @@ const art = {
   paper: require('../assets/art/paper.png'),
   sign: require('../assets/art/sign.png'),
   book: require('../assets/art/book.png'),
+  pawNight: require('../assets/art/paw-night.png'),
+  gearNight: require('../assets/art/gear-night.png'),
   paw: require('../assets/art/paw.png'),
   gear: require('../assets/art/gear.png'),
 };

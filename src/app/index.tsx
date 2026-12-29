@@ -1,3 +1,4 @@
+import { defaultTheme, themeNames, themeNight, validTime, type Theme } from '../daylight';
 import { meal, nextMeal } from '../meal';
 import { AppSwitch } from '../AppSwitch';
 import { Art, PaperFrame } from '../Art';
@@ -16,6 +17,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -80,6 +82,83 @@ function Button({
     </Pressable>
   );
 }
+function ThemePanel({ theme, apply }: { theme: Theme; apply: (value: Theme) => void }) {
+  const { play } = useSound();
+  const [mode, setMode] = useState(theme.mode);
+  const [times, setTimes] = useState({ dayStart: theme.dayStart, nightStart: theme.nightStart });
+  const error =
+    !validTime(times.dayStart) || !validTime(times.nightStart)
+      ? '请输入有效时间，例如 07:30'
+      : times.dayStart === times.nightStart
+        ? '两个开始时间不能相同'
+        : '';
+  return (
+    <>
+      <View style={s.choices}>
+        {(Object.keys(themeNames) as Theme['mode'][]).map((key) => (
+          <Pressable
+            key={key}
+            accessibilityRole="radio"
+            aria-checked={key === mode}
+            style={[s.choice, key === mode && s.chosen]}
+            onPress={() => {
+              play('tap');
+              setMode(key);
+            }}
+          >
+            {key === mode && <Art name="selected" />}
+            <Text style={[s.link, { color: ink }]}>{themeNames[key]}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {mode === 'solar' && (
+        <Text style={s.modeHint}>
+          跟随天气地点的日出日落。没有数据时按手机时间 {theme.dayStart} 转白天，{theme.nightStart}{' '}
+          转夜晚。
+        </Text>
+      )}
+      {mode === 'schedule' && (
+        <>
+          {(['dayStart', 'nightStart'] as const).map((key) => {
+            const label = key === 'dayStart' ? '白天开始' : '夜晚开始';
+            return (
+              <View key={key} style={s.setting}>
+                <Text style={s.link}>{label}</Text>
+                <TextInput
+                  accessibilityLabel={label}
+                  value={times[key]}
+                  selectTextOnFocus
+                  keyboardType="number-pad"
+                  placeholder="HH:mm"
+                  style={s.clock}
+                  onChangeText={(value) => {
+                    const digits = value.replace(/[^0-9]/g, '').slice(0, 4);
+                    setTimes((old) => ({
+                      ...old,
+                      [key]:
+                        digits.length > 2 ? digits.slice(0, 2) + ':' + digits.slice(2) : digits,
+                    }));
+                  }}
+                />
+              </View>
+            );
+          })}
+          <Text style={[s.modeHint, { marginTop: 8 }]}>
+            {error || '按手机时间切换，输入四位数字'}
+          </Text>
+        </>
+      )}
+      {!(mode === 'schedule' && error) && (
+        <Button
+          label="应用到路口"
+          sound="save"
+          action={() => apply({ ...theme, ...(mode === 'schedule' ? times : {}), mode })}
+        />
+      )}
+    </>
+  );
+}
+
 function SettingSwitch({
   label,
   value,
@@ -173,7 +252,8 @@ export default function Home() {
   // Preview only the illustration. Keep live weather for the result and AI.
   const [preview, setPreview] = useState<(typeof weathers)[number]>();
   const [previewNight, setPreviewNight] = useState<boolean>();
-  const night = preview ? (previewNight ?? weather.night) : weather.night;
+  const theme = data.theme ?? defaultTheme;
+  const night = previewNight ?? themeNight(now, theme, weather.daylight);
   const sceneWeather = preview?.kind ?? weather.kind;
   const fortune = useFortune(
     !offline && data.ai && (visible || moving) ? pending : undefined,
@@ -188,9 +268,15 @@ export default function Home() {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduce);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
     const resume = AppState.addEventListener('change', () => refresh(Date.now()));
-    const timer = setInterval(() => refresh(Date.now()), 60000);
+    let timer: ReturnType<typeof setTimeout>;
+    function tick() {
+      const at = Date.now();
+      refresh(at);
+      timer = setTimeout(tick, 60000 - (at % 60000));
+    }
+    tick();
     return () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       sub.remove();
       resume.remove();
     };
@@ -416,9 +502,11 @@ export default function Home() {
                       show('最近足迹');
                     }}
                   >
-                    <Art name="paw" light={night} size={26} />
+                    <Art name={night ? 'pawNight' : 'paw'} size={26} />
                   </Pressable>
+                  {/* iOS selects template rendering when loading the image. */}
                   <Image
+                    key={night ? 'night' : 'day'}
                     accessibilityLabel="命运的十字路口"
                     source={require('../../assets/art/logo.png')}
                     resizeMode="contain"
@@ -431,13 +519,13 @@ export default function Home() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="设置"
-                    style={[s.icon, night && s.nightGear]}
+                    style={s.icon}
                     onPress={() => {
                       play('paper');
                       show('抽取设置');
                     }}
                   >
-                    <Art name="gear" size={28} />
+                    <Art name={night ? 'gearNight' : 'gear'} size={28} />
                   </Pressable>
                 </View>
                 <Pressable
@@ -640,6 +728,7 @@ export default function Home() {
               <ScrollView
                 key={panel}
                 style={s.sheetScroll}
+                automaticallyAdjustKeyboardInsets
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ paddingBottom: 12 }}
               >
@@ -653,6 +742,19 @@ export default function Home() {
                     toggle={(mode) => {
                       play('tap');
                       save({ ...data, weather: mode });
+                    }}
+                  />
+                )}
+                {panel === '昼夜模式' && (
+                  <ThemePanel
+                    theme={theme}
+                    apply={(next) => {
+                      save({ ...data, theme: next });
+                      setPreviewNight(undefined);
+                      setPreview(undefined);
+                      refresh(Date.now());
+                      reveal(false);
+                      show('');
                     }}
                   />
                 )}
@@ -687,7 +789,7 @@ export default function Home() {
                       />
                     </View>
                     <Text style={s.modeHint}>
-                      选天气后可切换昼夜。退出预览后，路口随当地日出日落变化。
+                      选天气后可切换昼夜。退出预览后恢复已设的昼夜模式。
                     </Text>
                   </>
                 )}
@@ -770,6 +872,11 @@ export default function Home() {
                         系统设置
                       </Text>
                     </View>
+                    <Button
+                      sound="paper"
+                      label={'昼夜模式 · ' + themeNames[theme.mode] + ' ›'}
+                      action={() => show('昼夜模式')}
+                    />
                     <SoundSettings />
                   </>
                 )}
@@ -934,7 +1041,16 @@ const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#f2e8d4', alignItems: 'center' },
   frame: { width: '100%', maxWidth: 1080, backgroundColor: cream, flex: 1 },
   fill: { flex: 1 },
-  nightGear: { backgroundColor: cream, borderRadius: 22, transform: [{ scale: 0.82 }] },
+  clock: {
+    fontSize: 19,
+    color: ink,
+    fontWeight: '600',
+    textAlign: 'center',
+    width: 88,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: '#ffedcb',
+  },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   tab: { alignItems: 'center', width: '45%', paddingBottom: 5 },
   tabText: { fontFamily: 'Play', color: ink, fontSize: 17 },
