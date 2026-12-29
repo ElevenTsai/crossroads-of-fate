@@ -1,4 +1,3 @@
-import { remapRoads } from './roads';
 import type { Theme } from './daylight';
 import type { WeatherMode } from './Weather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -89,14 +88,13 @@ export function useGame() {
       pending: !closed && pending?.shop.road === index ? undefined : pending,
     });
   }
-  function change(lists: List[], activeId: string, origins?: (number | null)[]) {
+  function change(lists: List[], activeId: string, blocked?: number[]) {
     const journals = { ...data.journals };
-    const current = journals[activeId];
-    if (origins && current) {
-      const mapping = remapRoads(origins);
+    if (blocked) {
+      const current = activeId === list.id ? journal : { date: day(), round: empty(), history: [] };
       journals[activeId] = {
         ...current,
-        round: { ...current.round, blocked: mapping.blocked(current.round.blocked) },
+        round: { ...current.round, blocked },
       };
     }
     for (const id of Object.keys(journals)) {
@@ -107,9 +105,11 @@ export function useGame() {
         const shop = target.shops.find((s) => s.id === pending.shop.id && s.enabled);
         journals[id] = {
           ...journals[id],
-          pending: shop
-            ? { ...pending, shop, roadName: shop.road === null ? '' : target.roads[shop.road] }
-            : undefined,
+          pending:
+            shop &&
+            (shop.road === null || !blocked || id !== activeId || !blocked.includes(shop.road))
+              ? { ...pending, shop, roadName: shop.road === null ? '' : target.roads[shop.road] }
+              : undefined,
         };
       }
     }

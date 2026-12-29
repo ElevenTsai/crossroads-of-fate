@@ -4,7 +4,7 @@ import { useGame } from '../state';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 export default function Manage() {
-  const { data, list, change, journal, toggleRoad } = useGame();
+  const { data, list, change, journal } = useGame();
   return (
     <SafeAreaView
       style={{
@@ -20,7 +20,6 @@ export default function Manage() {
         activeId={data.activeId}
         blocked={journal.round.blocked}
         available={pool(list, journal.history, journal.round).length}
-        onToggleRoad={toggleRoad}
         onChange={change}
         onClose={() => router.dismissTo('/')}
       />

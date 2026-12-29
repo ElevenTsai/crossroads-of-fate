@@ -1,9 +1,11 @@
 import { AppSwitch } from './AppSwitch';
-import { Art } from './Art';
+import Svg, { Path } from 'react-native-svg';
+import { Art, PillFrame, PaperFrame } from './Art';
 import { useSound, type Effect } from './Audio';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,8 +21,7 @@ type Props = {
   activeId: string;
   blocked: number[];
   available: number;
-  onToggleRoad: (index: number) => void;
-  onChange: (lists: List[], activeId: string, origins?: (number | null)[]) => void;
+  onChange: (lists: List[], activeId: string, paused?: number[]) => void;
   onClose: () => void;
 };
 
@@ -31,30 +32,64 @@ const ink = '#502D1E';
 
 const muted = '#865E43';
 
+const angles: Record<string, number> = {
+  '↑': -90,
+  '↗': -45,
+  '→': 0,
+  '↘': 45,
+  '↓': 90,
+  '↙': 135,
+  '←': 180,
+  '↖': 225,
+};
+
+function InkMark({ symbol }: { symbol: string }) {
+  const plus = symbol === '+';
+  if (!plus && !(symbol in angles)) return <Text style={s.chipText}>{symbol}</Text>;
+  return (
+    <View style={s.mark}>
+      <Svg width={21} height={21} viewBox="0 0 24 24">
+        <Path
+          fill={plus ? '#b74924' : '#874420'}
+          transform={plus ? undefined : `rotate(${angles[symbol]} 12 12)`}
+          d={
+            plus
+              ? 'M10.3 3Q10.6 1 13.4 2.5L13.8 10L21 9.7Q23 10 21.6 13L14 13.6L13.7 21Q12.8 23 10.3 21.5L10 14L3 14.5Q.8 14 2.3 11L10.2 10.4Z'
+              : 'M2 11Q5 9.7 15.5 10.4L11.7 6Q10.3 3.3 13.6 3.9Q17 6 21.9 11Q23 12.5 20.7 14.2L13.4 20Q10.6 20.1 11.6 17.3L16.3 13.4Q9 14 2.8 13.9Q1 13.3 2 11Z'
+          }
+        />
+      </Svg>
+    </View>
+  );
+}
+
 function Chip({
   label,
   selected = false,
+  symbol,
   onPress,
 }: {
   label: string;
   selected?: boolean;
+  symbol?: string;
   onPress: () => void;
 }) {
   const { play } = useSound();
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ selected }}
       onPress={() => {
         play('tap');
         onPress();
       }}
-      style={({ pressed }) => [s.chip, selected && s.selected, pressed && s.pressed]}
+      style={({ pressed }) => [s.chip, pressed && s.pressed]}
     >
-      <Text style={s.chipText}>
-        {selected ? '✓ ' : ''}
-        {label}
-      </Text>
+      <PillFrame />
+      {selected && <View pointerEvents="none" style={s.selected} />}
+      {symbol && <InkMark symbol={symbol} />}
+      <Text style={[s.chipText, selected && s.selectedText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -159,23 +194,24 @@ function ListEditor({
   list,
   lists,
   create,
+  blocked,
   onCancel,
   onChange,
 }: {
   list: List;
   create: boolean;
   onCancel: () => void;
-} & Pick<Props, 'lists' | 'onChange'>) {
+} & Pick<Props, 'lists' | 'onChange' | 'blocked'>) {
   const [name, setName] = useState(create ? '' : list.name);
   const { play } = useSound();
   const [roads, setRoads] = useState(() =>
     (create ? defaultRoads : list.roads).map((name, index) => ({
       name,
       origin: index as number | null,
+      paused: !create && blocked.includes(index),
     })),
   );
-  const origins = roads.map((row) => row.origin);
-  const mapping = remapRoads(origins);
+  const mapping = remapRoads(roads);
   const removed = create
     ? 0
     : list.shops.filter((shop) => shop.road !== null && mapping.shop(shop).road === null).length;
@@ -195,14 +231,14 @@ function ListEditor({
     const changes = { name: name.trim(), roads: trimmed };
     if (create) {
       const id = 'list-' + Date.now();
-      onChange([...lists, { id, ...changes, shops: [], avoid: 1 }], id);
+      onChange([...lists, { id, ...changes, shops: [], avoid: 1 }], id, mapping.blocked);
     } else {
       onChange(
         lists.map((item) =>
           item.id === list.id ? { ...item, ...changes, shops: item.shops.map(mapping.shop) } : item,
         ),
         list.id,
-        origins,
+        mapping.blocked,
       );
     }
   }
@@ -212,9 +248,20 @@ function ListEditor({
   }
   return (
     <>
-      <Header title={create ? '新建清单' : '编辑清单'} back="取消" onPress={onCancel} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        <Text style={s.label}>清单名字</Text>
+      <View style={s.row}>
+        <Text accessibilityRole="header" style={[s.label, s.fill]}>
+          {create ? '新建清单' : '编辑清单与路牌'}
+        </Text>
+        <Pressable accessibilityRole="button" onPress={onCancel}>
+          <Text style={s.link}>取消</Text>
+        </Pressable>
+      </View>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={s.editorBody}
+      >
+        <Text style={s.note}>清单名字</Text>
         <TextInput
           style={s.input}
           accessibilityLabel="清单名字"
@@ -224,18 +271,19 @@ function ListEditor({
           placeholderTextColor={muted}
           returnKeyType="done"
         />
-        <View style={s.card}>
+        <View style={s.editorBody}>
           <Text style={s.label}>路牌分类 · {roads.length}</Text>
           <Text style={s.note}>
             {roads.length > maxStreetRoads
               ? '首页用列表展示'
-              : '首页显示 ' + roads.length + ' 条路'}
+              : '首页显示 ' + roads.length + ' 条路'}{' '}
+            · 关闭仅本轮生效
           </Text>
           {roads.map((road, index) => (
             <View key={index} style={s.roadField}>
-              <Text style={s.arrow}>{marker(roads.length, index)}</Text>
+              <InkMark symbol={marker(roads.length, index)} />
               <TextInput
-                style={[s.input, s.fill]}
+                style={[s.input, s.fill, { width: 0, minWidth: 0, paddingHorizontal: 7 }]}
                 accessibilityLabel={'路牌 ' + (index + 1)}
                 value={road.name}
                 placeholder={'分类名称'}
@@ -243,6 +291,16 @@ function ListEditor({
                 onChangeText={(value) =>
                   setRoads(roads.map((item, i) => (i === index ? { ...item, name: value } : item)))
                 }
+              />
+              <AppSwitch
+                accessibilityLabel={'本轮启用路牌' + road.name}
+                value={!road.paused}
+                onValueChange={(enabled) => {
+                  play(enabled ? 'open' : 'block');
+                  setRoads(
+                    roads.map((item, i) => (i === index ? { ...item, paused: !enabled } : item)),
+                  );
+                }}
               />
               {roads.length > 1 && (
                 <Pressable
@@ -260,8 +318,9 @@ function ListEditor({
             </View>
           ))}
           <Chip
-            label="＋ 添加路牌"
-            onPress={() => setRoads([...roads, { name: '', origin: null }])}
+            symbol="+"
+            label="添加路牌"
+            onPress={() => setRoads([...roads, { name: '', origin: null, paused: false }])}
           />
           {removed > 0 && <Text style={s.note}>保存后，{removed} 家店会移到挎包。</Text>}
         </View>
@@ -270,11 +329,7 @@ function ListEditor({
             {error}
           </Text>
         )}
-        <Action
-          label={create ? '创建清单' : '保存清单'}
-          disabled={!name.trim() || !!error}
-          onPress={save}
-        />
+
         {!create && lists.length > 1 && (
           <DeleteButton
             label="删除清单"
@@ -283,6 +338,11 @@ function ListEditor({
           />
         )}
       </ScrollView>
+      <Action
+        label={create ? '创建清单' : '保存清单'}
+        disabled={!name.trim() || !!error}
+        onPress={save}
+      />
     </>
   );
 }
@@ -349,7 +409,8 @@ function ShopEditor({
             {list.roads.map((name, i) => (
               <Chip
                 key={i}
-                label={marker(list.roads.length, i) + ' ' + name}
+                symbol={marker(list.roads.length, i)}
+                label={name}
                 selected={road === i}
                 onPress={() => setRoad(i)}
               />
@@ -374,21 +435,13 @@ function ShopEditor({
   );
 }
 
-export default function Lists({
-  lists,
-  activeId,
-  blocked,
-  available,
-  onToggleRoad,
-  onChange,
-  onClose,
-}: Props) {
+export default function Lists({ lists, activeId, blocked, available, onChange, onClose }: Props) {
   const { play } = useSound();
   const [editor, setEditor] = useState<Editor | null>(null);
   const list = lists.find((item) => item.id === activeId) ?? lists[0];
   const cancel = () => setEditor(null);
-  function finish(next: List[], id: string, origins?: (number | null)[]) {
-    onChange(next, id, origins);
+  function finish(next: List[], id: string, paused?: number[]) {
+    onChange(next, id, paused);
     cancel();
   }
   function saveShops(shops: Shop[]) {
@@ -401,15 +454,23 @@ export default function Lists({
   return (
     <KeyboardAvoidingView behavior="padding" style={s.page}>
       <Art name="grain" />
-      {editor?.kind === 'list' ? (
-        <ListEditor
-          list={list}
-          lists={lists}
-          create={editor.create}
-          onCancel={cancel}
-          onChange={finish}
-        />
-      ) : editor?.kind === 'shop' ? (
+      {editor?.kind === 'list' && (
+        <Modal transparent animationType="fade" onRequestClose={cancel}>
+          <KeyboardAvoidingView behavior="padding" style={s.shade}>
+            <PaperFrame>
+              <ListEditor
+                list={list}
+                lists={lists}
+                blocked={blocked}
+                create={editor.create}
+                onCancel={cancel}
+                onChange={finish}
+              />
+            </PaperFrame>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+      {editor?.kind === 'shop' ? (
         <ShopEditor list={list} shop={editor.shop} onCancel={cancel} save={saveShops} />
       ) : (
         <>
@@ -424,45 +485,23 @@ export default function Lists({
                   onPress={() => onChange(lists, item.id)}
                 />
               ))}
-              <Chip label="＋ 新建清单" onPress={() => setEditor({ kind: 'list', create: true })} />
+              <Chip
+                symbol="+"
+                label="新建清单"
+                onPress={() => setEditor({ kind: 'list', create: true })}
+              />
             </View>
             <View style={s.banner}>
               <View style={s.row}>
                 <Text style={[s.label, s.fill]}>{list.name}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    play('paper');
-                    setEditor({ kind: 'list', create: false });
-                  }}
-                >
-                  <Text style={s.link}>编辑清单与路牌</Text>
-                </Pressable>
+                <Chip
+                  label="编辑清单与路牌"
+                  onPress={() => setEditor({ kind: 'list', create: false })}
+                />
               </View>
               <Text style={s.note}>
                 共 {list.shops.length} 家 · 本轮 {available} 家可选
               </Text>
-              <Text style={s.roadTitle}>路牌开关 · 仅本轮生效</Text>
-              <View style={s.wrap}>
-                {list.roads.map((name, index) => {
-                  const open = !blocked.includes(index);
-                  return (
-                    <View key={index} style={s.roadToggle}>
-                      <Text style={[s.chipText, s.fill, !open && s.paused]}>
-                        {marker(list.roads.length, index)} {name}
-                      </Text>
-                      <AppSwitch
-                        accessibilityLabel={'本轮启用路牌' + name}
-                        value={open}
-                        onValueChange={(enabled) => {
-                          play(enabled ? 'open' : 'block');
-                          onToggleRoad(index);
-                        }}
-                      />
-                    </View>
-                  );
-                })}
-              </View>
             </View>
             <Action sound="paper" label="＋ 添加店铺" onPress={() => setEditor({ kind: 'shop' })} />
             {list.shops.length ? (
@@ -479,16 +518,19 @@ export default function Lists({
                       style={s.shop}
                     >
                       <Text style={[s.shopName, !shop.enabled && s.off]}>{shop.name}</Text>
-                      <Text style={s.note}>
-                        {shop.road === null
-                          ? '小岔的挎包'
-                          : marker(list.roads.length, shop.road) + ' ' + list.roads[shop.road]}
-                        {!shop.enabled
-                          ? ' · 已停用'
-                          : shop.road !== null && blocked.includes(shop.road)
-                            ? ' · 本轮跳过'
-                            : ''}
-                      </Text>
+                      <View style={s.direction}>
+                        {shop.road !== null && (
+                          <InkMark symbol={marker(list.roads.length, shop.road)} />
+                        )}
+                        <Text style={[s.note, s.fill]}>
+                          {shop.road === null ? '小岔的挎包' : list.roads[shop.road]}
+                          {!shop.enabled
+                            ? ' · 已停用'
+                            : shop.road !== null && blocked.includes(shop.road)
+                              ? ' · 本轮跳过'
+                              : ''}
+                        </Text>
+                      </View>
                     </Pressable>
                     <AppSwitch
                       hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
@@ -539,17 +581,22 @@ const s = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     maxWidth: '100%',
-    borderRadius: 24,
-    paddingHorizontal: 14,
-    minHeight: 44,
-    paddingVertical: 9,
+    paddingHorizontal: 16,
+    minHeight: 43,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     justifyContent: 'center',
-    backgroundColor: '#FFFCF5',
-    borderWidth: 1.5,
-    borderColor: '#DDC5A5',
   },
-  chipText: { color: ink, fontFamily: 'Play', fontSize: 17 },
-  selected: { backgroundColor: '#FFDF92', borderColor: '#B46B30' },
+  chipText: { color: ink, fontFamily: 'Play', fontSize: 17, flexShrink: 1 },
+  selected: {
+    ...StyleSheet.absoluteFill,
+    margin: 3,
+    borderRadius: 24,
+    backgroundColor: '#f9bb4b85',
+  },
+  selectedText: { color: '#863514' },
   action: { alignItems: 'center', justifyContent: 'center', height: 59, paddingBottom: 5 },
   actionLabel: { color: '#fff9ea', fontFamily: 'Play', fontSize: 23 },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
@@ -558,8 +605,8 @@ const s = StyleSheet.create({
     backgroundColor: '#ffe2a6ba',
     borderRadius: 20,
     paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 14,
+    paddingVertical: 12,
+    gap: 5,
   },
   label: { color: ink, fontSize: 18, fontFamily: 'Play' },
   note: { color: muted, fontSize: 16, lineHeight: 23 },
@@ -598,20 +645,15 @@ const s = StyleSheet.create({
   },
   batch: { height: 145, textAlignVertical: 'top', lineHeight: 24 },
   minus: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  roadTitle: { color: ink, fontSize: 16, marginTop: 12, marginBottom: 8 },
-  roadToggle: {
-    flexDirection: 'row',
+  mark: { width: 21, height: 21, flexShrink: 0 },
+  direction: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  shade: {
+    flex: 1,
+    backgroundColor: '#3f220f80',
     alignItems: 'center',
-    flexBasis: 152,
-    flexGrow: 1,
-    minHeight: 46,
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-    gap: 4,
-    backgroundColor: '#fffaf0ca',
-    borderRadius: 14,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
   },
-  paused: { color: muted },
-  roadField: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  arrow: { color: muted, fontSize: 23, width: 27, textAlign: 'center' },
+  editorBody: { gap: 9, paddingBottom: 6 },
+  roadField: { flexDirection: 'row', alignItems: 'center', gap: 5 },
 });

@@ -7,13 +7,13 @@ export function marker(count: number, index: number) {
 }
 
 // Each surviving row retains its original index, even after renames and deletions.
-export function remapRoads(origins: (number | null)[]) {
-  const indices = new Map(origins.map((old, i) => [old, i]));
+export function remapRoads(rows: { origin: number | null; paused: boolean }[]) {
+  const indices = new Map(rows.map((row, i) => [row.origin, i]));
   return {
     shop: (shop: Shop): Shop => ({
       ...shop,
       road: shop.road === null ? null : (indices.get(shop.road) ?? null),
     }),
-    blocked: (roads: number[]) => roads.flatMap((i) => indices.get(i) ?? []),
+    blocked: rows.flatMap((row, i) => (row.paused ? [i] : [])),
   };
 }
