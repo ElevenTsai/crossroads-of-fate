@@ -167,7 +167,8 @@ function Precipitation({ weather, reduced }: Pick<Atmosphere, 'weather' | 'reduc
 }
 
 // Cast the same moonlight on the painted houses and wooden signs.
-// Leave the edges clear where the illustration meets the sky and footer.
+// Continue the same tint under the caption at the foot of the street.
+export const streetTint = '#24275552';
 export function Moonlight() {
   return <View pointerEvents="none" style={styles.moonlight} />;
 }
@@ -176,13 +177,12 @@ const styles = StyleSheet.create({
   moonlight: {
     ...StyleSheet.absoluteFill,
     backgroundImage:
-      'linear-gradient(to bottom, #24275500, #24275552 9%, #24275540 53%, #24275552 89%, #24275500)',
+      `linear-gradient(to bottom, #24275500, ${streetTint} 9%, #24275540 53%, ${streetTint} 89%)`,
   },
 });
 
 export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
   const tint = weathers.find((w) => w.kind === weather)?.tint;
-  const bottom = night ? midnight : '#fff7e7';
   return (
     <>
       {tint && (
@@ -212,21 +212,16 @@ export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
         <View
           style={[
             StyleSheet.absoluteFill,
-            { backgroundImage: 'linear-gradient(150deg, #ffec8900 6%, #ffec8955 21%, #fff8ae00 48%)' },
+            {
+              backgroundImage:
+                'linear-gradient(150deg, #ffec8900 6%, #ffec8955 21%, #fff8ae00 48%)',
+            },
           ]}
         />
       )}
       {['snow', 'rain', 'storm'].includes(weather ?? '') && (
         <Precipitation key={weather} weather={weather} reduced={reduced} />
       )}
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            backgroundImage: `linear-gradient(to bottom, ${bottom}00 84%, ${bottom} 100%)`,
-          },
-        ]}
-      />
     </>
   );
 }

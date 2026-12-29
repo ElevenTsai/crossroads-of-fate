@@ -551,147 +551,153 @@ export default function Home() {
                 blocked={blocked}
                 toggle={toggle}
                 target={moving}
-              />
-            </View>
-            <View>
-              {!night && <View pointerEvents="none" style={s.paperFade} />}
-              <NightFooter.Provider value={night}>
-                <View style={s.footer}>
-                  {preview ? (
-                    <View style={s.previewBar}>
-                      <Button
-                        sound="paper"
-                        label={'预览 · ' + preview.name + ' ▾'}
-                        action={() => show('天气预览')}
-                      />
-                      <Button
-                        sound="tap"
-                        label="下一种"
-                        action={() =>
-                          setPreview(weathers[(weathers.indexOf(preview) + 1) % weathers.length])
-                        }
-                      />
-                      <Button
-                        sound="tap"
-                        label={night ? '看白天' : '看夜晚'}
-                        action={() => setPreviewNight(!night)}
-                      />
-                      <Button
-                        sound="tap"
-                        label="退出"
-                        action={() => {
-                          setPreview(undefined);
-                          setPreviewNight(undefined);
-                        }}
-                      />
-                    </View>
-                  ) : (
-                    !!weather.summary && (
-                      <Pressable
-                        accessibilityRole="button"
-                        style={s.weather}
-                        onPress={() => show('出门天气')}
-                      >
-                        <Text
-                          style={[s.hint, night && s.light]}
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
+              >
+                <NightFooter.Provider value={night}>
+                  <View
+                    style={[
+                      s.caption,
+                      night && s.captionNight,
+                      (preview || pending) && s.wideCaption,
+                    ]}
+                  >
+                    {preview ? (
+                      <View style={s.previewBar}>
+                        <Button
+                          sound="paper"
+                          label={'预览 · ' + preview.name + ' ▾'}
+                          action={() => show('天气预览')}
+                        />
+                        <Button
+                          sound="tap"
+                          label="下一种"
+                          action={() =>
+                            setPreview(weathers[(weathers.indexOf(preview) + 1) % weathers.length])
+                          }
+                        />
+                        <Button
+                          sound="tap"
+                          label={night ? '看白天' : '看夜晚'}
+                          action={() => setPreviewNight(!night)}
+                        />
+                        <Button
+                          sound="tap"
+                          label="退出"
+                          action={() => {
+                            setPreview(undefined);
+                            setPreviewNight(undefined);
+                          }}
+                        />
+                      </View>
+                    ) : (
+                      !!weather.summary && (
+                        <Pressable
+                          accessibilityRole="button"
+                          style={s.weather}
+                          onPress={() => show('出门天气')}
                         >
-                          {weather.summary}
-                          {weather.tip ? ' · ' + weather.tip : ''} ›
-                        </Text>
-                      </Pressable>
-                    )
-                  )}
-                  {(pending || restricted) && !moving ? (
-                    <View style={s.status}>
-                      {!moving && pending ? (
-                        <View style={s.bar}>
-                          <View style={s.fill}>
+                          <Text
+                            style={[s.hint, night && s.light]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                          >
+                            {weather.summary}
+                            {weather.tip ? ' · ' + weather.tip : ''} ›
+                          </Text>
+                        </Pressable>
+                      )
+                    )}
+                    {(pending || restricted) && !moving ? (
+                      <View style={s.status}>
+                        {!moving && pending ? (
+                          <View style={s.bar}>
+                            <View style={s.fill}>
+                              <Button
+                                sound="paper"
+                                label={'待确认 · ' + pending.shop.name}
+                                action={() => reveal(true)}
+                              />
+                            </View>
                             <Button
-                              sound="paper"
-                              label={'待确认 · ' + pending.shop.name}
-                              action={() => reveal(true)}
+                              sound="tap"
+                              label="忽略"
+                              action={() => update({ pending: undefined })}
                             />
                           </View>
+                        ) : (
                           <Button
-                            sound="tap"
-                            label="忽略"
-                            action={() => update({ pending: undefined })}
+                            sound="open"
+                            label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
+                            action={() => update({ round: empty() })}
                           />
-                        </View>
-                      ) : (
-                        <Button
-                          sound="open"
-                          label={'本轮跳过 ' + skipped + ' 家 · 全部恢复'}
-                          action={() => update({ round: empty() })}
-                        />
-                      )}
-                    </View>
-                  ) : (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        play('paper');
-                        show('抽取设置');
-                      }}
-                      style={s.mode}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        style={[s.note, night && s.light]}
+                        )}
+                      </View>
+                    ) : (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          play('paper');
+                          show('抽取设置');
+                        }}
+                        style={s.mode}
                       >
-                        {!bag ? '—　' : ''}
-                        {modes[list.avoid].name} · {options.length} 家可选
-                        {bag ? ' · 挎包 ' + bag : '　—'}
-                      </Text>
-                    </Pressable>
-                  )}
-                  <Button
-                    primary
-                    label={
-                      moving
-                        ? '跳过动画'
-                        : !list.shops.some((x) => x.enabled)
-                          ? '去整理清单'
-                          : pending
-                            ? '继续上次选择'
-                            : '交给小岔！'
-                    }
-                    action={() => {
-                      if (moving) {
-                        animate(undefined);
-                        play('reveal');
-                        reveal(true);
-                      } else if (pending) {
-                        play('paper');
-                        reveal(true);
-                      } else if (!list.shops.some((x) => x.enabled)) manage();
-                      else pick(round);
-                    }}
-                  />
-                  <View style={s.nav}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="路口，查看候选"
-                      style={s.tab}
-                      onPress={() => {
-                        play('paper');
-                        show('本轮候选');
-                      }}
-                    >
-                      <Art name="sign" size={compact ? 30 : 40} />
-                      <Text style={[s.tabText, night && s.light]}>路口</Text>
-                      <View style={s.underline} />
-                    </Pressable>
-                    <Pressable accessibilityRole="button" style={s.tab} onPress={manage}>
-                      <Art name="book" size={compact ? 30 : 40} />
-                      <Text style={[s.tabText, night && s.light]}>清单</Text>
-                    </Pressable>
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          style={[s.note, night && s.light]}
+                        >
+                          {!bag ? '—　' : ''}
+                          {modes[list.avoid].name} · {options.length} 家可选
+                          {bag ? ' · 挎包 ' + bag : '　—'}
+                        </Text>
+                      </Pressable>
+                    )}
                   </View>
-                </View>
-              </NightFooter.Provider>
+                </NightFooter.Provider>
+              </Street>
+            </View>
+            <View style={s.footer}>
+              <Button
+                primary
+                label={
+                  moving
+                    ? '跳过动画'
+                    : !list.shops.some((x) => x.enabled)
+                      ? '去整理清单'
+                      : pending
+                        ? '继续上次选择'
+                        : '交给小岔！'
+                }
+                action={() => {
+                  if (moving) {
+                    animate(undefined);
+                    play('reveal');
+                    reveal(true);
+                  } else if (pending) {
+                    play('paper');
+                    reveal(true);
+                  } else if (!list.shops.some((x) => x.enabled)) manage();
+                  else pick(round);
+                }}
+              />
+              <View style={s.nav}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="路口，查看候选"
+                  style={s.tab}
+                  onPress={() => {
+                    play('paper');
+                    show('本轮候选');
+                  }}
+                >
+                  <Art name="sign" size={compact ? 30 : 40} />
+                  <Text style={[s.tabText, night && s.light]}>路口</Text>
+                  <View style={s.underline} />
+                </Pressable>
+                <Pressable accessibilityRole="button" style={s.tab} onPress={manage}>
+                  <Art name="book" size={compact ? 30 : 40} />
+                  <Text style={[s.tabText, night && s.light]}>清单</Text>
+                </Pressable>
+              </View>
             </View>
             {moving && (
               <Pressable
@@ -1141,15 +1147,24 @@ const s = StyleSheet.create({
   },
   red: { fontFamily: 'Play', fontSize: 21, textAlign: 'center', color: coral },
   big: { fontSize: 42, color: ink, textAlign: 'center', fontFamily: 'Play' },
-  paperFade: {
-    position: 'absolute',
-    top: 0,
-    width: '100%',
-    height: 48,
-    backgroundImage: `linear-gradient(to bottom, ${cream}, ${cream}00)`,
+  caption: {
+    alignSelf: 'center',
+    maxWidth: '94%',
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    borderRadius: 19,
+    backgroundColor: '#fff7e7eb',
   },
-  footer: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 12 },
-  hint: { color: '#946043', fontSize: 17, textAlign: 'center' },
+  captionNight: { backgroundColor: '#232641e8' },
+  wideCaption: { width: '94%', maxWidth: 596, paddingHorizontal: 0 },
+  footer: {
+    paddingTop: 6,
+    width: '100%',
+    maxWidth: 620,
+    alignSelf: 'center',
+    paddingHorizontal: 12,
+  },
+  hint: { color: '#73432c', fontSize: 17, textAlign: 'center' },
   mode: { minHeight: 39, justifyContent: 'center' },
   note: { textAlign: 'center', color: '#73432c', fontSize: 18, lineHeight: 26 },
   nav: {

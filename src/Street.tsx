@@ -19,7 +19,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import { useId, useEffect, useState } from 'react';
-import { AtmosphereLayer, Moonlight, type Atmosphere } from './Atmosphere';
+import { AtmosphereLayer, Moonlight, streetTint, type Atmosphere } from './Atmosphere';
 import { Kitten } from './Kitten';
 import { marker } from './roads';
 import type { List, Shop } from './engine';
@@ -118,21 +118,26 @@ const anchors: Record<string, [number, number, number, number]> = {
   '↙': [20, 84, -48, 52],
   '↘': [80, 84, 48, 52],
 };
-export function Street({
-  list,
-  options,
-  blocked,
-  toggle,
-  target,
-  atmosphere,
-}: {
+type StreetProps = {
   list: List;
   options: Shop[];
   blocked: number[];
   toggle: (i: number) => void;
   target?: Shop;
   atmosphere: Atmosphere;
-}) {
+};
+
+export function Street({ children, ...props }: React.PropsWithChildren<StreetProps>) {
+  return (
+    <View style={{ flex: 1, overflow: 'hidden' }}>
+      <Scenery count={props.list.roads.length} atmosphere={props.atmosphere} />
+      <StreetControls {...props} />
+      <View style={props.atmosphere.night && { backgroundColor: streetTint }}>{children}</View>
+    </View>
+  );
+}
+
+function StreetControls({ list, options, blocked, toggle, target, atmosphere }: StreetProps) {
   const [{ width, height }, measure] = useState({ width: 360, height: 400 });
   const [motion] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -179,7 +184,6 @@ export function Street({
   if (!layout)
     return (
       <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
-        <Scenery count={size} atmosphere={atmosphere} />
         <ScrollView key={list.id} style={s.directory} contentContainerStyle={s.cards}>
           {list.roads.map((name, i) => {
             const off = blocked.includes(i);
@@ -210,7 +214,6 @@ export function Street({
     );
   return (
     <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
-      <Scenery count={size} atmosphere={atmosphere} />
       {list.roads.map((name, i) => {
         const arrow = marker(size, i);
         const [x, y] = anchors[arrow];
