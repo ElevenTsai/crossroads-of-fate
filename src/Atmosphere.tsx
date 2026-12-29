@@ -12,7 +12,7 @@ export const weathers = [
 ] as const;
 export type Atmosphere = { weather?: string; night: boolean; reduced: boolean };
 export const midnight = '#232641';
-const horizon = '#49476a';
+export const horizon = '#49476a';
 
 function Motif({
   icon,
@@ -183,13 +183,20 @@ const styles = StyleSheet.create({
 
 export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
   const tint = weathers.find((w) => w.kind === weather)?.tint;
-  const top = night ? horizon : '#fff7e7',
-    bottom = night ? midnight : '#fff7e7';
+  const bottom = night ? midnight : '#fff7e7';
   return (
     <>
-      <View
-        style={[StyleSheet.absoluteFill, { backgroundColor: tint, opacity: night ? 0.22 : 1 }]}
-      />
+      {tint && (
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              opacity: night ? 0.22 : 1,
+              backgroundImage: `linear-gradient(to bottom, ${tint.slice(0, 7)}00, ${tint} 5%)`,
+            },
+          ]}
+        />
+      )}
       {weather === 'fog' && (
         <View
           style={[
@@ -217,7 +224,7 @@ export function AtmosphereLayer({ weather, night, reduced }: Atmosphere) {
         style={[
           StyleSheet.absoluteFill,
           {
-            backgroundImage: `linear-gradient(to bottom, ${top} 0%, ${top}00 10%, ${bottom}00 84%, ${bottom} 100%)`,
+            backgroundImage: `linear-gradient(to bottom, ${bottom}00 84%, ${bottom} 100%)`,
           },
         ]}
       />

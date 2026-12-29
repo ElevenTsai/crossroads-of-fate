@@ -8,8 +8,18 @@ import {
   View,
   Platform,
 } from 'react-native';
+import Svg, {
+  ClipPath,
+  Defs,
+  G,
+  Image as Painting,
+  LinearGradient,
+  Path,
+  Stop,
+} from 'react-native-svg';
 import { useEffect, useState } from 'react';
-import { AtmosphereLayer, Moonlight, type Atmosphere } from './Atmosphere';
+import { AtmosphereLayer, horizon, Moonlight, type Atmosphere } from './Atmosphere';
+import skyline from '../assets/art/skyline.json';
 import { Kitten } from './Kitten';
 import { marker } from './roads';
 import type { List, Shop } from './engine';
@@ -26,16 +36,74 @@ const maps = [
   require('../assets/art/map.png'),
   require('../assets/art/map5.png'),
 ];
+// Each painting has a skyline sampled every 10 units in an 800 × 880 view box.
+function outline(samples: number[]) {
+  let d = 'M0 ' + samples[0];
+  samples.forEach((y, i) => {
+    const next = samples[i + 1] ?? y;
+    d += ` Q${10 * i + 5} ${y} ${10 * i + 10} ${(y + next) / 2}`;
+  });
+  return d + ' V880 H0 Z';
+}
+
+const silhouettes = skyline.map(outline);
+
 function Scenery({ count, atmosphere }: { count: number; atmosphere: Atmosphere }) {
+  const map = maps[count] ? count : 2;
+  const sky = atmosphere.night ? horizon : cream;
+  const distance = atmosphere.night ? '#9991ac' : cream;
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          backgroundColor: sky,
+          backgroundImage: `linear-gradient(to bottom, ${sky}, ${distance} 11%)`,
+        },
+      ]}
+    >
+      <Svg width="100%" height="100%" viewBox="0 0 800 880" preserveAspectRatio="none">
+        <Defs>
+          <ClipPath id="skyline">
+            <Path d={silhouettes[map - 1]} />
+          </ClipPath>
+          <LinearGradient id="distance" x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0" stopColor={map === 4 ? distance : sky} />
+            <Stop offset="1" stopColor={map === 4 ? distance : sky} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <G clipPath="url(#skyline)">
+          <Painting href={maps[map]} width={800} height={880} preserveAspectRatio="none" />
+          {map !== 2 && (
+            <Path
+              d={map === 4 ? 'M262 69 H503 L467 127 H307 Z' : 'M350 20 H450 V48 H350 Z'}
+              fill="url(#distance)"
+            />
+          )}
+        </G>
+      </Svg>
+      <AtmosphereLayer {...atmosphere} />
+    </View>
+  );
+}
+
+function CountStamp({ count, size = 23 }: { count: number; size?: number }) {
+  return (
+    <View style={[s.count, { width: size, height: size }]}>
       <Image
         accessible={false}
+        source={require('../assets/art/count.png')}
+        resizeMode="contain"
         style={s.map}
-        source={maps[count] ?? maps[2]}
-        resizeMode="stretch"
       />
-      <AtmosphereLayer {...atmosphere} />
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={[s.number, { fontSize: size * (count > 99 ? 0.39 : count > 9 ? 0.54 : 0.65) }]}
+      >
+        {count}
+      </Text>
     </View>
   );
 }
@@ -81,7 +149,7 @@ export function Street({
   const layout = maps[size];
   const direction = target?.road == null ? undefined : anchors[marker(size, target.road)];
 
-  const badge = Math.min(36, Math.max(21, width * 0.045));
+  const badge = Math.min(36, Math.max(23, width * 0.058));
   // Keep the paws on the paving above the five-way junction's flower bed.
   const foot = size === 5 ? 0.56 : size === 4 ? 0.65 : 0.67;
   const catHeight = Math.min(width * 0.39, height * (size === 5 ? 0.26 : layout ? 0.33 : 0.22));
@@ -129,9 +197,7 @@ export function Street({
                 {off ? (
                   <Image source={barrier} resizeMode="contain" style={{ width: 44, height: 24 }} />
                 ) : (
-                  <View style={s.count}>
-                    <Text style={s.number}>{options.filter((x) => x.road === i).length}</Text>
-                  </View>
+                  <CountStamp count={options.filter((x) => x.road === i).length} />
                 )}
               </Pressable>
             );
@@ -194,13 +260,7 @@ export function Street({
               >
                 {name}
               </Text>
-              {!off && (
-                <View
-                  style={[s.count, { minWidth: badge, height: badge, borderRadius: badge / 2 }]}
-                >
-                  <Text style={[s.number, { fontSize: badge * 0.65 }]}>{count}</Text>
-                </View>
-              )}
+              {!off && <CountStamp count={count} size={badge} />}
             </View>
             {off && (
               <Image accessible={false} source={barrier} resizeMode="contain" style={s.barrier} />
@@ -258,15 +318,8 @@ const s = StyleSheet.create({
     boxShadow: '0 2px 0 #552d182e',
   },
   name: { color: ink, fontSize: 19, fontFamily: 'Play', flexShrink: 1 },
-  count: {
-    backgroundColor: coral,
-    borderRadius: 13,
-    minWidth: 20,
-    paddingHorizontal: 3,
-    height: 21,
-    justifyContent: 'center',
-  },
-  number: { fontWeight: '800', color: 'white', textAlign: 'center' },
+  count: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  number: { fontFamily: 'Play', color: cream, textAlign: 'center', includeFontPadding: false },
   gray: { backgroundColor: '#c6bfb2', borderColor: '#85796c' },
   barrier: {
     position: 'absolute',
