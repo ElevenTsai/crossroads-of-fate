@@ -12,7 +12,6 @@ export const weathers = [
 ] as const;
 export type Atmosphere = { weather?: string; night: boolean; reduced: boolean };
 export const midnight = '#232641';
-export const horizon = '#49476a';
 
 function Motif({
   icon,
@@ -52,32 +51,32 @@ function Motif({
   );
 }
 
-export function Sky({ weather, night }: Pick<Atmosphere, 'weather' | 'night'>) {
+export function Sky({
+  weather,
+  night,
+  overlap,
+}: Pick<Atmosphere, 'weather' | 'night'> & { overlap: number }) {
   const tint = weathers.find((w) => w.kind === weather)?.tint;
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-      <Image
-        accessible={false}
-        source={night ? require('../assets/art/night-sky.jpg') : require('../assets/art/town.png')}
-        resizeMode="stretch"
-        style={{ width: '100%', height: night ? '100%' : '940%' }}
-      />
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            backgroundColor: night ? undefined : tint,
-            backgroundImage: night
-              ? `linear-gradient(to bottom, ${horizon}00 74%, ${horizon} 100%)`
-              : 'linear-gradient(to bottom, #fff7e700 20%, #fff7e7 100%)',
-          },
-        ]}
-      />
-      {night && <Motif icon="moon" />}
-      {!night && weather === 'clear' && <Motif icon="sun" />}
-      {weather === 'cloud' && <Motif icon="cloud" right wispy={night} />}
-      {!night && weather === 'cloud' && <Motif icon="cloud" />}
-      {weather === 'storm' && <Motif icon="bolt" right />}
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={[StyleSheet.absoluteFill, { bottom: -overlap, overflow: 'hidden' }]}>
+        <Image
+          accessible={false}
+          source={
+            night ? require('../assets/art/night-sky.png') : require('../assets/art/day-sky.png')
+          }
+          resizeMode="cover"
+          style={{ width: '100%', height: '100%' }}
+        />
+        {!night && tint && <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />}
+      </View>
+      <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+        {night && <Motif icon="moon" />}
+        {!night && weather === 'clear' && <Motif icon="sun" />}
+        {weather === 'cloud' && <Motif icon="cloud" right wispy={night} />}
+        {!night && weather === 'cloud' && <Motif icon="cloud" />}
+        {weather === 'storm' && <Motif icon="bolt" right />}
+      </View>
     </View>
   );
 }

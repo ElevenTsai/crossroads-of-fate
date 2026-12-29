@@ -8,17 +8,9 @@ import {
   View,
   Platform,
 } from 'react-native';
-import Svg, {
-  ClipPath,
-  Defs,
-  G,
-  Image as Painting,
-  LinearGradient,
-  Path,
-  Stop,
-} from 'react-native-svg';
+import Svg, { ClipPath, Defs, Image as Painting, Path } from 'react-native-svg';
 import { useEffect, useState } from 'react';
-import { AtmosphereLayer, horizon, Moonlight, type Atmosphere } from './Atmosphere';
+import { AtmosphereLayer, Moonlight, type Atmosphere } from './Atmosphere';
 import skyline from '../assets/art/skyline.json';
 import { Kitten } from './Kitten';
 import { marker } from './roads';
@@ -50,38 +42,21 @@ const silhouettes = skyline.map(outline);
 
 function Scenery({ count, atmosphere }: { count: number; atmosphere: Atmosphere }) {
   const map = maps[count] ? count : 2;
-  const sky = atmosphere.night ? horizon : cream;
-  const distance = atmosphere.night ? '#9991ac' : cream;
   return (
-    <View
-      pointerEvents="none"
-      style={[
-        StyleSheet.absoluteFill,
-        {
-          backgroundColor: sky,
-          backgroundImage: `linear-gradient(to bottom, ${sky}, ${distance} 11%)`,
-        },
-      ]}
-    >
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%" viewBox="0 0 800 880" preserveAspectRatio="none">
         <Defs>
           <ClipPath id="skyline">
             <Path d={silhouettes[map - 1]} />
           </ClipPath>
-          <LinearGradient id="distance" x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0" stopColor={map === 4 ? distance : sky} />
-            <Stop offset="1" stopColor={map === 4 ? distance : sky} stopOpacity={0} />
-          </LinearGradient>
         </Defs>
-        <G clipPath="url(#skyline)">
-          <Painting href={maps[map]} width={800} height={880} preserveAspectRatio="none" />
-          {map !== 2 && (
-            <Path
-              d={map === 4 ? 'M262 69 H503 L467 127 H307 Z' : 'M350 20 H450 V48 H350 Z'}
-              fill="url(#distance)"
-            />
-          )}
-        </G>
+        <Painting
+          clipPath="url(#skyline)"
+          href={maps[map]}
+          width={800}
+          height={880}
+          preserveAspectRatio="none"
+        />
       </Svg>
       <AtmosphereLayer {...atmosphere} />
     </View>
