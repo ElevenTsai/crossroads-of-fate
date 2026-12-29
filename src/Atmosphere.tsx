@@ -17,15 +17,18 @@ const horizon = '#49476a';
 function Motif({
   icon,
   right = false,
+  wispy = false,
 }: {
   icon: 'sun' | 'moon' | 'cloud' | 'bolt';
   right?: boolean;
+  wispy?: boolean;
 }) {
   return (
     <View
       style={{
         position: 'absolute',
-        width: '18%',
+        width: wispy ? '14%' : '18%',
+        opacity: wispy ? 0.55 : 1,
         maxWidth: 106,
         aspectRatio: 1,
         overflow: 'hidden',
@@ -55,24 +58,24 @@ export function Sky({ weather, night }: Pick<Atmosphere, 'weather' | 'night'>) {
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
       <Image
         accessible={false}
-        source={require('../assets/art/town.png')}
+        source={night ? require('../assets/art/night-sky.jpg') : require('../assets/art/town.png')}
         resizeMode="stretch"
-        style={{ width: '100%', height: '940%' }}
+        style={{ width: '100%', height: night ? '100%' : '940%' }}
       />
       <View
         style={[
           StyleSheet.absoluteFill,
           {
-            backgroundColor: night ? '#161a49ec' : tint,
+            backgroundColor: night ? undefined : tint,
             backgroundImage: night
-              ? 'linear-gradient(to bottom, #191e49, #49476a)'
+              ? `linear-gradient(to bottom, ${horizon}00 74%, ${horizon} 100%)`
               : 'linear-gradient(to bottom, #fff7e700 20%, #fff7e7 100%)',
           },
         ]}
       />
       {night && <Motif icon="moon" />}
       {!night && weather === 'clear' && <Motif icon="sun" />}
-      {weather === 'cloud' && <Motif icon="cloud" right />}
+      {weather === 'cloud' && <Motif icon="cloud" right wispy={night} />}
       {!night && weather === 'cloud' && <Motif icon="cloud" />}
       {weather === 'storm' && <Motif icon="bolt" right />}
     </View>
