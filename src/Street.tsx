@@ -9,6 +9,7 @@ import {
   Platform,
 } from 'react-native';
 import { useEffect, useState } from 'react';
+import { Kitten } from './Kitten';
 import { marker } from './roads';
 import type { List, Shop } from './engine';
 export const ink = '#522c1a',
@@ -26,7 +27,7 @@ const maps = [
 ];
 // The original town illustration has a sky in its top tenth.
 // Crop it to the actual header, including the device's safe area.
-export function Sky() {
+export function Sky({ weather }: { weather?: string }) {
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
       <Image
@@ -35,12 +36,54 @@ export function Sky() {
         resizeMode="stretch"
         style={{ width: '100%', height: '940%' }}
       />
+      <WeatherWash kind={weather} sky />
       <View style={[StyleSheet.absoluteFill, s.skyFade]} />
     </View>
   );
 }
 
-function Scenery({ count }: { count: number }) {
+const wash: Record<string, string> = {
+  clear: '#ffda611c',
+  cloud: '#b6cfe72e',
+  overcast: '#667ba64a',
+  fog: '#f3f4ef75',
+  rain: '#527fa352',
+  storm: '#414c7b73',
+  snow: '#deefff80',
+};
+
+function WeatherWash({ kind, sky = false }: { kind?: string; sky?: boolean }) {
+  if (!kind || !wash[kind]) return null;
+  const snow = kind === 'snow';
+  const wet = kind === 'rain' || kind === 'storm';
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: wash[kind] }]}>
+      {!sky &&
+        (wet || snow) &&
+        Array.from({ length: snow ? 48 : 35 }, (_, i) => {
+          const size = 3 + (i % 4);
+          return (
+            <View
+              key={i}
+              style={{
+                position: 'absolute',
+                left: ((i * 37) % 97) + 1 + '%',
+                top: ((i * i * 7 + i * 31) % 85) + 5 + '%',
+                width: snow ? size : 2,
+                height: snow ? size : 8 + size,
+                backgroundColor: '#fff',
+                opacity: 0.45 + (i % 3) * 0.18,
+                borderRadius: 5,
+                transform: [{ rotate: '18deg' }],
+              }}
+            />
+          );
+        })}
+    </View>
+  );
+}
+
+function Scenery({ count, weather }: { count: number; weather?: string }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Image
@@ -49,6 +92,7 @@ function Scenery({ count }: { count: number }) {
         source={maps[count] ?? maps[2]}
         resizeMode="stretch"
       />
+      <WeatherWash kind={weather} />
       <View style={[StyleSheet.absoluteFill, s.fade]} />
     </View>
   );
@@ -69,12 +113,14 @@ export function Street({
   blocked,
   toggle,
   target,
+  weather,
 }: {
   list: List;
   options: Shop[];
   blocked: number[];
   toggle: (i: number) => void;
   target?: Shop;
+  weather?: string;
 }) {
   const [{ width, height }, measure] = useState({ width: 360, height: 400 });
   const [motion] = useState(() => new Animated.Value(0));
@@ -94,17 +140,35 @@ export function Street({
   const direction = target?.road == null ? undefined : anchors[marker(size, target.road)];
 
   const badge = Math.min(36, Math.max(21, width * 0.045));
-  const closing = blocked.length > 0 && !target;
+  // Keep the paws on the paving above the five-way junction's flower bed.
+  const foot = size === 5 ? 0.56 : size === 4 ? 0.65 : 0.67;
+  const catHeight = Math.min(width * 0.39, height * (size === 5 ? 0.26 : layout ? 0.33 : 0.22));
   const rotate = motion.interpolate({
     inputRange: [0, 0.15, 0.35, 0.55, 0.7, 1],
     outputRange: ['0deg', '-12deg', '15deg', '-12deg', '10deg', '0deg'],
   });
   const jump = (distance: number) =>
     motion.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 0, distance] });
+  const kitten = (
+    <Animated.View
+      style={[
+        layout && { position: 'absolute', top: height * foot - catHeight },
+        {
+          transform: [
+            { translateX: jump(direction?.[2] ?? 0) },
+            { translateY: jump(direction?.[3] ?? -12) },
+            { rotate },
+          ],
+        },
+      ]}
+    >
+      <Kitten moving={!!target} height={catHeight} />
+    </Animated.View>
+  );
   if (!layout)
     return (
-      <View style={s.scene}>
-        <Scenery count={size} />
+      <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
+        <Scenery count={size} weather={weather} />
         <ScrollView key={list.id} style={s.directory} contentContainerStyle={s.cards}>
           {list.roads.map((name, i) => {
             const off = blocked.includes(i);
@@ -131,17 +195,12 @@ export function Street({
             );
           })}
         </ScrollView>
-        <Animated.Image
-          pointerEvents="none"
-          source={require('../assets/art/cat.png')}
-          resizeMode="contain"
-          style={{ height: '23%', width: '28%', transform: [{ rotate }] }}
-        />
+        {kitten}
       </View>
     );
   return (
     <View style={s.scene} onLayout={(e) => measure(e.nativeEvent.layout)}>
-      <Scenery count={size} />
+      <Scenery count={size} weather={weather} />
       {list.roads.map((name, i) => {
         const arrow = marker(size, i);
         const [x, y] = anchors[arrow];
@@ -206,31 +265,7 @@ export function Street({
           </Pressable>
         );
       })}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          s.cat,
-          closing && { width: '34%' },
-          {
-            transform: [
-              { translateX: jump(direction?.[2] ?? 0) },
-              { translateY: jump(direction?.[3] ?? -12) },
-              { rotate },
-            ],
-          },
-        ]}
-      >
-        <Image
-          style={s.map}
-          source={closing ? require('../assets/art/blocked.png') : require('../assets/art/cat.png')}
-          resizeMode="contain"
-        />
-        {!closing && (
-          <Text style={[s.question, { fontSize: Math.min(54, Math.max(28, width * 0.075)) }]}>
-            {target ? '✦' : '?'}
-          </Text>
-        )}
-      </Animated.View>
+      {kitten}
     </View>
   );
 }
@@ -243,15 +278,6 @@ const s = StyleSheet.create({
   },
   scene: { flex: 1, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   map: { width: '100%', height: '100%', position: 'absolute' },
-  cat: { width: '31%', height: '33%', alignItems: 'center', justifyContent: 'center' },
-  question: {
-    position: 'absolute',
-    right: '5%',
-    top: '0%',
-    fontWeight: '900',
-    color: ink,
-    transform: [{ rotate: '13deg' }],
-  },
   sign: {
     position: 'absolute',
     width: '33%',

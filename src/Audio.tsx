@@ -20,6 +20,11 @@ import {
 } from "react-native";
 
 const files = {
+  meowThink: require("../assets/audio/meow-think.mp3"),
+  meowWave: require("../assets/audio/meow-wave.mp3"),
+  meowWash: require("../assets/audio/meow-wash.mp3"),
+  meowRice: require("../assets/audio/meow-rice.mp3"),
+
   bgm: require("../assets/audio/bgm.mp3"),
   block: require("../assets/audio/block.mp3"),
   open: require("../assets/audio/open.mp3"),

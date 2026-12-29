@@ -391,7 +391,7 @@ export default function Home() {
           <>
             <View style={s.fill}>
               <View style={[s.head, { paddingTop: insets.top + 3 }]}>
-                <Sky />
+                <Sky weather={weather.kind} />
                 <View style={s.bar}>
                   <Pressable
                     accessibilityRole="button"
@@ -436,6 +436,7 @@ export default function Home() {
                 </Pressable>
               </View>
               <Street
+                weather={weather.kind}
                 list={list}
                 options={options}
                 blocked={blocked}
