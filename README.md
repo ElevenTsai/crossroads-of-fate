@@ -57,6 +57,15 @@ npx expo export -p web -p ios -p android
 
 最后一条命令生成三端资源。生成可安装包请先替换示例包名，使用自己的 EAS 项目和签名材料。参见 [Android APK 构建指南](docs/android.md)。
 
+## 发版策略
+
+日常更新默认只递增构建号。修复问题、优化插画和音效、改进性能或小幅调整功能时，保持 [app.json](app.json) 中的 `expo.version` 不变。只有重要功能更新或阶段性发布才提升版本号。
+
+例如，iOS 从 `1.2 (7)` 修复问题后发 `1.2 (8)`，下一次重要功能更新再发 `1.3 (9)`。括号内是构建号，升级版本时也不重置。
+
+- 构建前核对 [eas.json](eas.json)。EAS 远程管理构建号，iOS 的 `production` 自动递增 `buildNumber`，Android 的 `apk` 自动递增 `versionCode`。两端独立计数，允许跳号，以构建结果为准。
+- 发布时分别记录两端的版本号和构建号。TestFlight 内测可用后，仍需核对外测组的分发状态。[Apple 的外测规则](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/)允许同一版本的后续构建免去完整审核，具体由 Apple 决定。
+
 ## 隐私与计划
 
 仓库只含示例清单。抽取在本机完成。[出门天气与小岔 AI 点餐建议](docs/ai.md)默认关闭。自动定位需前台授权，手动选城市无需定位。离线模式暂停这两项联网功能。
